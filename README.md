@@ -28,6 +28,27 @@
 
 While mainstream AI frameworks rely on heavy Python runtimes (LangChain, CrewAI, AutoGen) that quickly encounter high RAM usage and operational complexity, Open Tron delivers enterprise-grade concurrency, high throughput, and low-latency agent orchestration on low-cost hardware.
 
+## ⚡ BYOK Hybrid Mode: Frontier Reasoning Without IP Leaks or SaaS Markups
+
+> **Frontier AI reasoning without leaking your IP—or paying SaaS token markups.**
+
+Most AI developer tools force a bad trade-off: send sensitive code and business logic to third-party cloud servers at a steep markup, or settle for small local models that stall on complex engineering tasks. **JVMAI** (powered by the **OpenTron Java 21 runtime**) eliminates that compromise with **BYOK Hybrid Mode**:
+
+- 🔑 **Bring Your Own Keys (Zero Markup, Zero Lock-In):** Plug in your own **Anthropic** and **Google Gemini** API keys directly. Keys are encrypted at rest on your machine—never routed through a middleman proxy.
+- 🛡️ **CJAE Confidential Scrubbing Before Cloud Egress:** Before any complex prompt escalates to a cloud model, the **Confidential AI Engine (CJAE)** scans, redacts sensitive identifiers and secrets, and enforces workspace boundary rules—keeping raw business logic and proprietary alpha on your device.
+- 💸 **Prompt-Cached Cost Savings + Local Offloading (Up to 80–90% Lower Spend):** Routine classification, triage, and straightforward coding run free on preloaded local Ollama models (`Qwen3:4b`, `Qwen2.5-Coder:7b`, `DeepSeek-R1:8b`, `Gemma3:4b`). Only `COMPLEX` and `EXTREME` tasks escalate to frontier cloud models—using **prompt caching** and **bounded single-pass execution** (no runaway agent retry loops).
+
+---
+
+### 🔄 How a Request Flows in BYOK Hybrid Mode
+
+```text
+[Prompt] ──▶ 1. Local Triage (Qwen3:4b @ $0)
+                 ├── SIMPLE ───────────▶ 2. Local Ollama Execution (100% On-Device, $0 Token Cost)
+                 └── COMPLEX / EXTREME ─▶ 3. CJAE Scrubbing & Redaction (Secrets & Identifiers Stripped)
+                                              └──▶ 4. Prompt-Cached Single-Pass Cloud Call (Anthropic / Gemini)
+                                                        └──▶ 5. Local AES-256-GCM Telemetry & Cost Audit Log
+
 ### Project docs
 
 - [Executive summary](EXECUTIVE_SUMMARY.md)
