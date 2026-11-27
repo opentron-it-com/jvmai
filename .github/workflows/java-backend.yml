@@ -69,7 +69,7 @@ jobs:
           status=$?
           set -e
           test "$status" -eq 1
-          printf '%s' "$output" | grep -q "signed Confidential Space runtime configuration is invalid"
+          printf '%s' "$output" | grep -Fq "Signed Confidential Space runtime configuration is invalid."
 
   deployment-script-checks:
     runs-on: ubuntu-latest
