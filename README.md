@@ -48,7 +48,7 @@ Most AI developer tools force a bad trade-off: send sensitive code and business 
                  └── COMPLEX / EXTREME ─▶ 3. CJAE Scrubbing & Redaction (Secrets & Identifiers Stripped)
                                               └──▶ 4. Prompt-Cached Single-Pass Cloud Call (Anthropic / Gemini)
                                                         └──▶ 5. Local AES-256-GCM Telemetry & Cost Audit Log
-
+```
 ### Project docs
 
 - [Executive summary](EXECUTIVE_SUMMARY.md)
