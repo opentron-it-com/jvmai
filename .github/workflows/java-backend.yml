@@ -48,6 +48,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Download pinned confidential model
+        env:
+          MODEL_REVISION: d1a3e8f13f8c3566299d95fcfc9a8d2382a9affc
+          MODEL_SHA256: 963039b81eec5b33e23d84826ccdf1e8f8ada776f320e692113034cfae384617
+        run: |
+          curl --fail --location --retry 3 \
+            "https://huggingface.co/dslim/bert-base-NER/resolve/${MODEL_REVISION}/onnx/model.onnx" \
+            --output deploy/models/pii_ner_v1.onnx
+          echo "${MODEL_SHA256}  deploy/models/pii_ner_v1.onnx" | sha256sum --check
       - name: Build confidential worker image
         run: docker build -f java/opentron-java/backend/Dockerfile.confidential -t cjae-worker:ci .
       - name: Verify Confidential Space bootstrap requires signed configuration

@@ -7,6 +7,7 @@ import javax.crypto.spec.SecretKeySpec;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.opentron.backend.security.confidential.gateway.ConfidentialGatewayService;
+import org.opentron.backend.security.confidential.gateway.SecureContextConsumptionStore;
 import org.opentron.backend.security.confidential.gateway.SecureContextKey;
 import org.opentron.backend.security.confidential.gateway.SecureContextKeyProvider;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -37,6 +38,9 @@ class GcpOidcGatewayApiConfigurationTest {
                                     : java.util.Optional.empty();
                         }
                     })
+            .withBean(
+                    SecureContextConsumptionStore.class,
+                    () -> (secureContext, expiresAt) -> true)
             .withBean(
                     GatewayCredentialAuthenticator.class,
                     () -> credential -> java.util.Optional.empty());

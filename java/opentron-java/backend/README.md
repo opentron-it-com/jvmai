@@ -124,6 +124,13 @@ sources and selected tests are compiled directly from the backend source tree
 by the worker Maven build; that tree is the canonical source, not a separately
 maintained worker copy.
 
+The ONNX model is intentionally not checked into Git. CI downloads
+`dslim/bert-base-NER`'s `onnx/model.onnx` from immutable revision
+`d1a3e8f13f8c3566299d95fcfc9a8d2382a9affc`, verifies SHA-256
+`963039b81eec5b33e23d84826ccdf1e8f8ada776f320e692113034cfae384617`, then
+runs the image build and bootstrap check. The checked-in tokenizer files match
+that same revision. The Docker build independently verifies the model digest.
+
 The Dockerfile-specific ignore file keeps unrelated application source out
 of the build context. The GraalVM JVM image uses glibc; Alpine/musl is not a compatible
 runtime base. The model digest does not authenticate the tokenizer files, so
