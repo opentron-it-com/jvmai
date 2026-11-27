@@ -106,7 +106,8 @@ attestation, gateway, native-memory, and ONNX packages plus the worker entry
 point. The worker has its own dependency list and configuration resources;
 backend agents, connectors, persistence, and Ollama model-preloading code are
 not packaged. The Docker build installs the small Spring Boot starter before
-building the worker. To build it outside Docker:
+building the worker and uses Google's Maven Central mirror to reduce rate-limit
+failures. To build it outside Docker:
 
 ```bash
 mvn -f java/opentron-java/cjae-spring-boot-starter/pom.xml clean install
