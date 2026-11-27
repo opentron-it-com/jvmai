@@ -44,6 +44,22 @@ FROM ghcr.io/graalvm/native-image-community:21@sha256:faed0fd6809b138254bdd6c704
 # Install Maven for the worker-only build.
 RUN microdnf install -y maven
 
+# Use Google's Central mirror to avoid rate limits from repo.maven.apache.org.
+RUN mkdir -p /root/.m2 \
+    && printf '%s\n' \
+        '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"' \
+        '         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"' \
+        '         xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">' \
+        '  <mirrors>' \
+        '    <mirror>' \
+        '      <id>google-maven-central</id>' \
+        '      <name>Google Maven Central mirror</name>' \
+        '      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>' \
+        '      <mirrorOf>central</mirrorOf>' \
+        '    </mirror>' \
+        '  </mirrors>' \
+        '</settings>' > /root/.m2/settings.xml
+
 WORKDIR /build/java/opentron-java/cjae-spring-boot-starter
 COPY java/opentron-java/cjae-spring-boot-starter/ ./
 RUN mvn -B -ntp clean install -DskipTests
