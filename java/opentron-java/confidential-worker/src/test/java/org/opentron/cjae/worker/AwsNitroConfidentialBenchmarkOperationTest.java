@@ -37,7 +37,7 @@ class AwsNitroConfidentialBenchmarkOperationTest {
             assertThat(result.encryptedContextBytes()).isGreaterThan(result.plaintextBytes());
             assertThat(result.encryptionNanos()).isPositive();
             assertThat(result.decryptionNanos()).isPositive();
-            verify(context.getBean(ConfidentialRuntimeVerifier.class)).verifyCurrentRuntime();
+            verify(context.getBean(ConfidentialRuntimeVerifier.class)).verifyConfidentialExecution();
         }
     }
 
