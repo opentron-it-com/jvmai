@@ -32,5 +32,8 @@ jobs:
       - name: Test EIF workflow and KMS policy generation
         run: python -m unittest discover -s deploy/tests -p 'test_aws_nitro_eif_workflow.py' -v
 
+      - name: Install worker starter
+        run: mvn -B -ntp -f java/opentron-java/cjae-spring-boot-starter/pom.xml install
+
       - name: Run confidential-worker focused tests
         run: mvn -B -ntp -f java/opentron-java/confidential-worker/pom.xml clean test
