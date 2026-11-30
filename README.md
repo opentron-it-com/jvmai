@@ -49,6 +49,38 @@ Most AI developer tools force a bad trade-off: send sensitive code and business 
                                               └──▶ 4. Prompt-Cached Single-Pass Cloud Call (Anthropic / Gemini)
                                                         └──▶ 5. Local AES-256-GCM Telemetry & Cost Audit Log
 ```
+## Anthropic’s $300M Opaque Acquisition Validated Confidential AI. JVMAI Is the Next Engineering Leap.
+
+Anthropic’s **$300M** acquisition of Opaque Systems proved one thing beyond doubt: hardware-enforced Confidential AI is now enterprise-critical.
+
+But look at how that $300M architecture was built: a **10-year** engineering marathon stretching back to UC Berkeley’s RISELab—stitching together C++, Scala, Rust, Go, and Python just to get AI workloads running securely inside Trusted Execution Environments (TEEs).
+
+**JVMAI (powered by CJAE)** is a revolutionary leap forward. Instead of a decade-old, five-language patchwork, JVMAI delivers silicon-level TEE protection—and pushes even further—in **pure Java 21**, with zero C++ or Rust bridges.
+
+What took Opaque 10 years of heavy systems engineering to assemble, JVMAI executes natively on the modern JVM:
+
+- ⚙️ **Core Architecture**
+  - **Opaque (10-Year Build):** C++, Scala, Rust, Go & Python
+  - **JVMAI / CJAE:** Pure Java 21 (Project Panama FFM + Virtual Threads)
+- 🔒 **Silicon-Level TEEs**
+  - **Opaque:** Intel SGX/TDX & NVIDIA Confidential Computing
+  - **JVMAI / CJAE:** AWS Nitro Enclaves & GCP Confidential Space (AMD SEV & Intel TDX)
+- ⚡ **Direct Hardware Syscalls**
+  - **Opaque:** Heavy C++ / Rust SDK bridges
+  - **JVMAI / CJAE:** Direct `/dev/nsm` & `AF_VSOCK` syscalls from Java—talking straight to the hardware
+- 🧹 **Memory Zeroization**
+  - **Opaque:** Enclave-isolated RAM
+  - **JVMAI / CJAE:** Enclave RAM + off-heap `MemorySegment` zeroization (`fill(0)`)—zero plaintext left lingering on the heap
+- 🚀 **Where JVMAI Goes Beyond Opaque**
+  - **Opaque:** Complex custom SDKs & Python/Spark pipelines
+  - **JVMAI / CJAE:** One-annotation `@ConfidentialAI` Spring Boot guard, hybrid ONNX/rule PII gateway & single-use OIDC AES-256-GCM contexts
+- 📊 **AI & RAG Workloads**
+  - **Opaque:** Encrypted Spark & XGBoost
+  - **JVMAI / CJAE:** Off-heap vector RAG indexing with zero serialization overhead
+
+Anthropic’s $300M exit validated the market. **JVMAI** redefines how it’s built—proving that revolutionary engineering on Java 21 replaces 10 years of C++ and Rust complexity with a single, unified runtime that speaks directly to the silicon.
+
+
 ### Project docs
 
 - [Executive summary](EXECUTIVE_SUMMARY.md)
