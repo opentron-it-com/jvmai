@@ -28,6 +28,59 @@
 
 While mainstream AI frameworks rely on heavy Python runtimes (LangChain, CrewAI, AutoGen) that quickly encounter high RAM usage and operational complexity, Open Tron delivers enterprise-grade concurrency, high throughput, and low-latency agent orchestration on low-cost hardware.
 
+## ⚡ BYOK Hybrid Mode: Frontier Reasoning Without IP Leaks or SaaS Markups
+
+> **Frontier AI reasoning without leaking your IP—or paying SaaS token markups.**
+
+Most AI developer tools force a bad trade-off: send sensitive code and business logic to third-party cloud servers at a steep markup, or settle for small local models that stall on complex engineering tasks. **JVMAI** (powered by the **OpenTron Java 21 runtime**) eliminates that compromise with **BYOK Hybrid Mode**:
+
+- 🔑 **Bring Your Own Keys (Zero Markup, Zero Lock-In):** Plug in your own **Anthropic** and **Google Gemini** API keys directly. Keys are encrypted at rest on your machine—never routed through a middleman proxy.
+- 🛡️ **CJAE Confidential Scrubbing Before Cloud Egress:** Before any complex prompt escalates to a cloud model, the **Confidential AI Engine (CJAE)** scans, redacts sensitive identifiers and secrets, and enforces workspace boundary rules—keeping raw business logic and proprietary alpha on your device.
+- 💸 **Prompt-Cached Cost Savings + Local Offloading (Up to 80–90% Lower Spend):** Routine classification, triage, and straightforward coding run free on preloaded local Ollama models (`Qwen3:4b`, `Qwen2.5-Coder:7b`, `DeepSeek-R1:8b`, `Gemma3:4b`). Only `COMPLEX` and `EXTREME` tasks escalate to frontier cloud models—using **prompt caching** and **bounded single-pass execution** (no runaway agent retry loops).
+
+---
+
+### 🔄 How a Request Flows in BYOK Hybrid Mode
+
+```text
+[Prompt] ──▶ 1. Local Triage (Qwen3:4b @ $0)
+                 ├── SIMPLE ───────────▶ 2. Local Ollama Execution (100% On-Device, $0 Token Cost)
+                 └── COMPLEX / EXTREME ─▶ 3. CJAE Scrubbing & Redaction (Secrets & Identifiers Stripped)
+                                              └──▶ 4. Prompt-Cached Single-Pass Cloud Call (Anthropic / Gemini)
+                                                        └──▶ 5. Local AES-256-GCM Telemetry & Cost Audit Log
+```
+## Anthropic’s $300M Opaque Acquisition Validated Confidential AI. JVMAI Is the Next Engineering Leap.
+
+Anthropic’s **$300M** acquisition of Opaque Systems proved one thing beyond doubt: hardware-enforced Confidential AI is now enterprise-critical.
+
+But look at how that $300M architecture was built: a **10-year** engineering marathon stretching back to UC Berkeley’s RISELab—stitching together C++, Scala, Rust, Go, and Python just to get AI workloads running securely inside Trusted Execution Environments (TEEs).
+
+**JVMAI (powered by CJAE)** is a revolutionary leap forward. Instead of a decade-old, five-language patchwork, JVMAI delivers silicon-level TEE protection—and pushes even further—in **pure Java 21**, with zero C++ or Rust bridges.
+
+What took Opaque 10 years of heavy systems engineering to assemble, JVMAI executes natively on the modern JVM:
+
+- ⚙️ **Core Architecture**
+  - **Opaque (10-Year Build):** C++, Scala, Rust, Go & Python
+  - **JVMAI / CJAE:** Pure Java 21 (Project Panama FFM + Virtual Threads)
+- 🔒 **Silicon-Level TEEs**
+  - **Opaque:** Intel SGX/TDX & NVIDIA Confidential Computing
+  - **JVMAI / CJAE:** AWS Nitro Enclaves & GCP Confidential Space (AMD SEV & Intel TDX)
+- ⚡ **Direct Hardware Syscalls**
+  - **Opaque:** Heavy C++ / Rust SDK bridges
+  - **JVMAI / CJAE:** Direct `/dev/nsm` & `AF_VSOCK` syscalls from Java—talking straight to the hardware
+- 🧹 **Memory Zeroization**
+  - **Opaque:** Enclave-isolated RAM
+  - **JVMAI / CJAE:** Enclave RAM + off-heap `MemorySegment` zeroization (`fill(0)`)—zero plaintext left lingering on the heap
+- 🚀 **Where JVMAI Goes Beyond Opaque**
+  - **Opaque:** Complex custom SDKs & Python/Spark pipelines
+  - **JVMAI / CJAE:** One-annotation `@ConfidentialAI` Spring Boot guard, hybrid ONNX/rule PII gateway & single-use OIDC AES-256-GCM contexts
+- 📊 **AI & RAG Workloads**
+  - **Opaque:** Encrypted Spark & XGBoost
+  - **JVMAI / CJAE:** Off-heap vector RAG indexing with zero serialization overhead
+
+Anthropic’s $300M exit validated the market. **JVMAI** redefines how it’s built—proving that revolutionary engineering on Java 21 replaces 10 years of C++ and Rust complexity with a single, unified runtime that speaks directly to the silicon.
+
+
 ### Project docs
 
 - [Executive summary](EXECUTIVE_SUMMARY.md)
