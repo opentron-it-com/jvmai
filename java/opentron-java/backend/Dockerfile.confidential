@@ -72,6 +72,9 @@ COPY java/opentron-java/backend/src/main/java/org/opentron/backend/security/conf
 # Build the isolated worker artifact without compiling the desktop/backend app.
 RUN mvn -B -ntp clean package -DskipTests
 RUN chmod 0444 target/cjae-confidential-worker.jar
+RUN mvn -B -ntp -f runtime-config-signer/pom.xml package
+RUN mkdir -p target/runtime-config-signer \
+    && cp runtime-config-signer/target/cjae-runtime-config-signer-0.1.0.jar target/runtime-config-signer/runtime-config-signer.jar
 
 # Extract the pinned ONNX Runtime Linux libraries for JVM JNI loading.
 RUN mkdir -p /opt/cjae/lib /tmp/onnx-runtime \
@@ -104,23 +107,21 @@ ARG AWS_NITRO_CONFIDENTIAL_BENCHMARK_SAMPLES=100
 ARG AWS_NITRO_CONFIDENTIAL_BENCHMARK_WARMUP=10
 ARG AWS_NITRO_RAG_BENCHMARK_ENABLED=false
 ARG CJAE_CONFIG_SIGNING_PUBLIC_KEY_BASE64
+COPY --from=builder /build/java/opentron-java/confidential-worker/target/runtime-config-signer/runtime-config-signer.jar /opt/cjae/runtime-config-signer.jar
 
 WORKDIR /opt/cjae
 RUN mkdir -p /opt/cjae/models /opt/cjae/bin /opt/cjae/logs /opt/cjae/tpm
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends openssl python3 \
+    && apt-get install -y --no-install-recommends python3 \
     && rm -rf /var/lib/apt/lists/*
 RUN if [ -n "${CJAE_CONFIG_SIGNING_PUBLIC_KEY_BASE64}" ]; then \
         printf '%s' "${CJAE_CONFIG_SIGNING_PUBLIC_KEY_BASE64}" \
             | base64 --decode > /opt/cjae/config-signing-public.pem \
-        && openssl pkey -pubin -in /opt/cjae/config-signing-public.pem -noout \
-        && openssl rsa -pubin -in /opt/cjae/config-signing-public.pem -noout \
-        && openssl pkey -pubin -in /opt/cjae/config-signing-public.pem -text -noout \
-            | grep -Eq 'Public-Key: \((3072|[4-9][0-9]{3,}|[1-9][0-9]{4,}) bit\)' \
+        && /opt/java/openjdk/bin/java -jar /opt/cjae/runtime-config-signer.jar check-public /opt/cjae/config-signing-public.pem \
         && chmod 0444 /opt/cjae/config-signing-public.pem; \
     elif [ "${CONFIDENTIAL_GATEWAY_ENABLED}" = "true" ] \
         && printf '%s' "${SPRING_PROFILES_ACTIVE}" | grep -q 'gcp-cvm'; then \
-        echo "A public runtime-config signing key is required for the GCP gateway image." >&2; \
+        echo "An ML-DSA-65 runtime-config verification key is required for the GCP gateway image." >&2; \
         exit 1; \
     fi
 

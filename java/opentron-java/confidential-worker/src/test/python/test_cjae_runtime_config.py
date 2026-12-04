@@ -1,4 +1,5 @@
 import base64
+import os
 import shutil
 import subprocess
 import sys
@@ -6,14 +7,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(
-    0,
-    str(Path(__file__).resolve().parents[2] / "main" / "docker"),
-)
+WORKER_ROOT = Path(__file__).resolve().parents[3]
+os.environ.setdefault("CJAE_JAVA_PATH", shutil.which("java") or "java")
+os.environ.setdefault("CJAE_RUNTIME_CONFIG_SIGNER_JAR_PATH", str(WORKER_ROOT / "runtime-config-signer" / "target" / "cjae-runtime-config-signer-0.1.0.jar"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "main" / "docker"))
 
 from cjae_runtime_config import (
     CONFIG_KEYS,
-    OPENSSL_PATH,
     SignedRuntimeConfigError,
     create_signed_runtime_config,
     verify_signed_runtime_config,
@@ -23,41 +23,22 @@ from cjae_runtime_config import (
 class SignedRuntimeConfigTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if not shutil.which("openssl") and not Path("/usr/bin/openssl").exists():
-            raise unittest.SkipTest("OpenSSL is unavailable on this host.")
+        cls.java = os.environ["CJAE_JAVA_PATH"]
+        cls.signer_jar = Path(os.environ["CJAE_RUNTIME_CONFIG_SIGNER_JAR_PATH"])
+        if not shutil.which(cls.java) and not Path(cls.java).is_file():
+            raise unittest.SkipTest("Java is unavailable on this host.")
+        if not cls.signer_jar.is_file():
+            raise unittest.SkipTest("Build the ML-DSA runtime-config signer JAR first.")
         cls.temporary_directory = tempfile.TemporaryDirectory()
         cls.directory = Path(cls.temporary_directory.name)
         cls.private_key = cls.directory / "private.pem"
         cls.public_key = cls.directory / "public.pem"
         subprocess.run(
-            [
-                OPENSSL_PATH,
-                "genpkey",
-                "-algorithm",
-                "RSA",
-                "-pkeyopt",
-                "rsa_keygen_bits:3072",
-                "-out",
-                str(cls.private_key),
-            ],
+            [cls.java, "-jar", str(cls.signer_jar), "generate", str(cls.private_key), str(cls.public_key)],
             check=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        with cls.public_key.open("wb") as output:
-            subprocess.run(
-                [
-                    OPENSSL_PATH,
-                    "pkey",
-                    "-in",
-                    str(cls.private_key),
-                    "-pubout",
-                ],
-                check=True,
-                stdout=output,
-                stderr=subprocess.DEVNULL,
-            )
-
     @classmethod
     def tearDownClass(cls):
         cls.temporary_directory.cleanup()

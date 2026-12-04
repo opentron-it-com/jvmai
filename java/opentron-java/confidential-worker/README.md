@@ -36,7 +36,7 @@ service connectivity.
 
 The image's Confidential Space `tee.launch_policy.allow_env_override` permits
 only `CJAE_RUNTIME_CONFIG_BASE64` and `CJAE_RUNTIME_CONFIG_SIGNATURE_BASE64`.
-The launcher signs the complete runtime policy with a local RSA key, verifies
+The launcher signs the complete runtime policy with a local ML-DSA-65 key, verifies
 that signature against the public key embedded in the image, and sends only
 the signed envelope as `tee-env-*` metadata. The signed policy includes the
 OIDC, WIF/KMS, digest, allow-list, TLS secret references, replay-store endpoint,
@@ -49,10 +49,8 @@ key from the VM and image build context:
 
 ```bash
 umask 077
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 \
-  -out cjae-runtime-config-private.pem
-openssl pkey -in cjae-runtime-config-private.pem -pubout \
-  -out cjae-runtime-config-public.pem
+mvn -f java/opentron-java/confidential-worker/pom.xml -DskipTests package
+java -jar java/opentron-java/confidential-worker/target/cjae-confidential-worker-runtime-config-signer.jar generate cjae-runtime-config-private.pem cjae-runtime-config-public.pem
 CJAE_CONFIG_SIGNING_PUBLIC_KEY_BASE64="$(base64 -w0 cjae-runtime-config-public.pem)"
 docker build \
   --build-arg SPRING_PROFILES_ACTIVE=gcp-cvm,gateway-oidc,gateway-tls,onnx-pii \
@@ -62,7 +60,7 @@ docker build \
   -t cjae-worker:release .
 ```
 
-The launcher requires `CJAE_RUNTIME_CONFIG_PRIVATE_KEY_PATH` and
+The launcher requires the built ML-DSA signer JAR plus `CJAE_RUNTIME_CONFIG_PRIVATE_KEY_PATH` and
 `CJAE_CONFIG_SIGNING_PUBLIC_KEY_PATH` to refer to the matching local key files.
 Keep the private key offline or in a controlled signing service; never pass it
 to Docker or the VM. Rotating the verification key requires building and

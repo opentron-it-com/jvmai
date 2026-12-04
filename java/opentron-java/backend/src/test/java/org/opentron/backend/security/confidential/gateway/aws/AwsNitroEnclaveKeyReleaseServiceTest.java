@@ -128,6 +128,8 @@ class AwsNitroEnclaveKeyReleaseServiceTest {
         assertTrue(provider.getKeyStore().isKeyEntry("tls"));
         assertTrue(provider.getKeyStore().getCertificate("tls") instanceof X509Certificate);
         assertTrue(sslBundle.createSslContext() != null);
+        assertArrayEquals(new String[] {"TLSv1.3"},
+                sslBundle.getOptions().getEnabledProtocols());
         Arrays.fill(pkcs12, (byte) 0);
     }
 

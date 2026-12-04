@@ -7,7 +7,7 @@
   <Identity 
   Name="OpenTron.OpenERMIS" 
   Publisher="CN=906D1612-B047-45A9-BB29-A1112B1868CD" 
-  Version="2.0.2.0" />
+  Version="2.0.3.0" />
 
   <Properties>
     <DisplayName>JVMAI</DisplayName>

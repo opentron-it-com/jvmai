@@ -72,6 +72,31 @@ their HTTP method and path; unsupported or malformed envelopes are rejected.
 `unavailable`; clients do not send confidential requests when the policy is
 unavailable.
 
+### Post-quantum cryptography posture
+
+This backend is PQC-transitioning, not end-to-end post-quantum compliant. Its
+AES-256-GCM context encryption and SHA-256/SHA-384 digests are retained as
+symmetric and hash primitives; this does not make the asymmetric trust and key
+establishment paths quantum-resistant.
+
+Classical-asymmetric dependencies remain in the current implementation:
+
+- The local browser-to-backend confidential envelope uses RSA-OAEP to wrap its
+  AES key.
+- AWS Nitro KMS Recipient key release uses RSAES-OAEP-SHA-256 and an RSA
+  recipient key.
+- GCP Confidential Computing attestation verification uses RSA signatures.
+- OIDC/JWKS authentication accepts classical RSA, EC, and OKP signing keys;
+  PQ signature issuance and end-to-end verifier support are not established.
+- TLS 1.3 enforcement is transport hardening only. It does not prove hybrid
+  post-quantum key exchange or post-quantum certificate signatures.
+
+The AWS Nitro gateway is restricted to TLS 1.3, but this is not a PQC claim.
+Runtime-config signing and verification now use ML-DSA-65 through the isolated
+Bouncy Castle signer. This is only one PQC component; the image build and
+deployment key rotation must use the new ML-DSA key format. Full PQC readiness requires compatible algorithms and verified
+support at every client, server, cloud, identity, attestation, and transport
+boundary.
 Local envelope encryption protects request data in transit to the backend; it
 is not hardware-backed isolation. The backend process and host can inspect
 plaintext after decryption, the model provider receives plaintext, and

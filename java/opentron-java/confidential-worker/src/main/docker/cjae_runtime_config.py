@@ -40,9 +40,13 @@ CONFIG_KEYS = (
     "CONFIDENTIAL_GATEWAY_CONTEXT_TTL_MINUTES",
 )
 MAX_CONFIG_BYTES = 32768
-MAX_SIGNATURE_BYTES = 1024
+MAX_SIGNATURE_BYTES = 4096
 PUBLIC_KEY_PATH = "/opt/cjae/config-signing-public.pem"
-OPENSSL_PATH = shutil.which("openssl") or "/usr/bin/openssl"
+JAVA_PATH = os.environ.get("CJAE_JAVA_PATH", "/opt/java/openjdk/bin/java")
+SIGNER_JAR_PATH = os.environ.get(
+    "CJAE_RUNTIME_CONFIG_SIGNER_JAR_PATH",
+    "/opt/cjae/runtime-config-signer.jar",
+)
 
 
 class SignedRuntimeConfigError(Exception):
@@ -164,27 +168,22 @@ def _verify_signature(config_bytes, signature, public_key_path):
         raise SignedRuntimeConfigError("The image has no runtime-config verification key.")
     try:
         subprocess.run(
-            [OPENSSL_PATH, "rsa", "-pubin", "-in", public_key_path, "-noout"],
+            [
+                JAVA_PATH,
+                "-jar",
+                SIGNER_JAR_PATH,
+                "check-public",
+                public_key_path,
+            ],
             check=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=5,
+            timeout=10,
         )
-        key_details = subprocess.run(
-            [OPENSSL_PATH, "pkey", "-pubin", "-in", public_key_path, "-text", "-noout"],
-            check=True,
-            capture_output=True,
-            timeout=5,
-        ).stdout
     except (OSError, subprocess.SubprocessError):
         raise SignedRuntimeConfigError(
-            "The runtime-config verification key is invalid."
+            "The runtime-config verification key must be a valid ML-DSA-65 key."
         ) from None
-    key_size = re.search(rb"Public-Key:\s+\((\d+) bit\)", key_details)
-    if key_size is None or int(key_size.group(1)) < 3072:
-        raise SignedRuntimeConfigError(
-            "The runtime-config verification key must be RSA 3072-bit or stronger."
-        )
     temporary_root = "/dev/shm" if os.path.isdir("/dev/shm") else None
     with tempfile.TemporaryDirectory(
         prefix="cjae-config-", dir=temporary_root
@@ -200,19 +199,18 @@ def _verify_signature(config_bytes, signature, public_key_path):
         try:
             subprocess.run(
                 [
-                    OPENSSL_PATH,
-                    "dgst",
-                    "-sha256",
-                    "-verify",
+                    JAVA_PATH,
+                    "-jar",
+                    SIGNER_JAR_PATH,
+                    "verify",
                     public_key_path,
-                    "-signature",
-                    signature_path,
                     config_path,
+                    signature_path,
                 ],
                 check=True,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=5,
+                timeout=10,
             )
         except (OSError, subprocess.SubprocessError):
             raise SignedRuntimeConfigError(
@@ -250,19 +248,18 @@ def create_signed_runtime_config(environment, private_key_path):
         try:
             subprocess.run(
                 [
-                    OPENSSL_PATH,
-                    "dgst",
-                    "-sha256",
-                    "-sign",
+                    JAVA_PATH,
+                    "-jar",
+                    SIGNER_JAR_PATH,
+                    "sign",
                     private_key_path,
-                    "-out",
-                    signature_path,
                     config_path,
+                    signature_path,
                 ],
                 check=True,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=10,
+                timeout=15,
             )
         except (OSError, subprocess.SubprocessError):
             raise SignedRuntimeConfigError(

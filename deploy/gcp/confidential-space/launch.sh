@@ -188,6 +188,12 @@ config_variables=(
 for name in "${config_variables[@]}"; do
   export "${name}"
 done
+export CJAE_JAVA_PATH="${CJAE_JAVA_PATH:-$(command -v java)}"
+export CJAE_RUNTIME_CONFIG_SIGNER_JAR_PATH="${CJAE_RUNTIME_CONFIG_SIGNER_JAR_PATH:-java/opentron-java/confidential-worker/runtime-config-signer/target/cjae-runtime-config-signer-0.1.0.jar}"
+if [[ ! -x "${CJAE_JAVA_PATH}" || ! -f "${CJAE_RUNTIME_CONFIG_SIGNER_JAR_PATH}" ]]; then
+  echo "Java and the built ML-DSA runtime-config signer are required on the launcher host." >&2
+  exit 2
+fi
 signed_runtime_config="$(
   python3 java/opentron-java/confidential-worker/src/main/docker/cjae_runtime_config.py \
     --sign-with "${CJAE_RUNTIME_CONFIG_PRIVATE_KEY_PATH}" \
