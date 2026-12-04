@@ -37,7 +37,7 @@ public class AwsNitroGatewayTlsConfiguration {
         SslStoreBundle stores =
                 SslStoreBundle.of(keyStoreProvider.getKeyStore(), "", null);
         SslOptions options = SslOptions.of(
-                new String[0], new String[] {"TLSv1.3", "TLSv1.2"});
+                new String[0], new String[] {"TLSv1.3"});
         return SslBundle.of(stores, SslBundleKey.of(""), options);
     }
 
