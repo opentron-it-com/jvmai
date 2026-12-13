@@ -5,7 +5,7 @@
     width="450">
 </p>
 
-<h1 align="center">Open Tron</h1>
+<h1 align="center">JVMAI powered by Open Tron</h1>
 <p align="center">
   <strong>Personal AI on Personal Devices | High-Density Java AI Agent Engine</strong>
 </p>
@@ -137,17 +137,82 @@ By leveraging **Java 21 Virtual Threads**, **Spring Boot**, and **PostgreSQL** w
 
 ---
 
-## 📊 Benchmarks & Proof of Performance
+# Open Tron & CJAE (`jvmai`)
 
-Detailed performance data, stress tests, and hardware comparisons are available in our executive summary:  
-👉 [Read the Open Tron Benchmark Report (PDF)](https://github.com/open-tron-ai/OpenTron/blob/main/benchmarks/OpenTron_Benchmark_Executive_Summary.pdf)
+**Zero-Leak Confidential AI & High-Density Agent Runtime for Java 21 & Spring Boot.**
+
+Run stateful multi-agent workflows and call frontier LLMs (Anthropic, Gemini, or local Ollama) without exposing PII, source code, or regulated payloads. Built natively on **Java 21**, **Project Panama (FFM)**, and **PostgreSQL**—with direct hardware syscalls into Trusted Execution Environments (TEEs) and zero C++/Rust native bridges.
 
 ---
 
-## 📄 License
+## Why Regulated Java Teams Use Open Tron
 
-This repository is source-available.
+Enterprise engineering teams in banking, insurance, and healthcare already run mission-critical workloads on the JVM—but existing AI agent frameworks force them to deploy fragile Python sidecars, manage external Redis/Celery queues, and risk leaking sensitive data to external model APIs.
 
-The code is publicly visible for evaluation and review purposes only. No rights are granted to use, modify, distribute, or commercialize this software without explicit written permission from the author.
+Open Tron brings confidential AI orchestration directly into your existing Spring Boot stack:
+
+* **One-Annotation PII & Secret Scrubbing (`@ConfidentialAI`):** Automatically detect, redact, and tokenize sensitive identifiers on-device using a hybrid ONNX + rule gateway before any prompt leaves your VPC.
+* **Pure Java 21 Hardware TEEs:** Communicates directly with **AWS Nitro Enclaves** and **GCP Confidential Space** (AMD SEV / Intel TDX) via Project Panama FFM syscalls (`/dev/nsm`, `AF_VSOCK`)—eliminating C++, Rust, or JNI wrappers.
+* **Off-Heap Memory Zeroization:** Uses Java 21 `MemorySegment` buffers with immediate `fill(0)` zeroization so plaintext secrets and customer records never linger on the JVM heap.
+* **High-Density Virtual Thread Concurrency:** Executes 10,000+ concurrent stateful agent tasks inside a single Spring Boot + PostgreSQL deployment using Project Loom virtual threads.
+* **Hybrid Local + Cloud Routing (BYOK):** Route routine triage and classification tasks to local Ollama models at $0 token cost, escalating only complex reasoning tasks to your own Anthropic or Gemini keys with prompt caching enabled.
+
+---
+
+## ⚡ 60-Second Quickstart
+
+Spin up the Open Tron orchestrator, PostgreSQL state store, and the CJAE confidential gateway locally using Docker for evaluation:
+
+```bash
+git clone https://github.com
+cd jvmai
+cp .env.example .env
+docker compose up -d
+```
+
+### Protect Any Spring Boot Service Method
+
+Add `@ConfidentialAI` to any Spring bean to enforce local PII redaction, workspace boundaries, and encrypted audit logging before calling an LLM:
+
+```java
+@Service
+public class PortfolioRiskService {
+
+    @ConfidentialAI(redaction = Policy.STRICT_PII, enclave = EnclaveMode.AUTO)
+    public String analyzeClientReport(String rawTranscript) {
+        // Secrets and PII are scrubbed off-heap before reaching Anthropic/Gemini
+        return agentOrchestrator.execute("portfolio-risk-agent", rawTranscript);
+    }
+}
+```
+---
+## 🔌 Full REST API Included
+
+Every capability in Open Tron and CJAE is exposed over a complete REST API, so non-JVM services (Python, TypeScript, Go, .NET, or existing internal gateways) can drive workflows and enforce confidential scrubbing without adopting Java in the caller:
+
+* **Full API Surface:** Complete endpoint documentation, request/response schemas, status codes, and integration examples are provided in [`API_REFERENCE.md`](./API_REFERENCE.md).
+* **Drop-In Sidecar or Central Gateway:** Deploy Open Tron once on the JVM and call it over HTTP from any microservice in your VPC while keeping state persistence, virtual-thread concurrency, PII redaction, and TEE execution centralized.
+* **Commercial Scope:** Full REST API access is included for evaluation under the 30-day non-production grant and licensed alongside the orchestration engine and CJAE / TEE modules for production use.
+
+---
+
+## 🖥 Desktop Workspace (JVMAI App)
+
+Want to test local multi-agent routing and BYOK hybrid mode on your workstation without deploying a server?
+
+Download the **JVMAI Desktop Orchestrator** for Windows on the [Microsoft Store](https://apps.microsoft.com/detail/9nzpv04k48qd?hl=en-US) or build the Tauri client directly from `/desktop`.
+
+---
+
+## 📄 Licensing & Enterprise Pilots
+
+**Open Tron** and the **Confidential AI Engine (CJAE)** are source-available commercial software.
+
+* **Free Evaluation & Development Grant:** Developers and organizations are granted a royalty-free license to download, compile, and run the software in **non-production environments** (local workstations, CI/CD testing, and internal Proof-of-Concepts) for up to 30 days.
+* **Commercial Production License Required:** Any production deployment, internal commercial use, or integration into customer-facing products—including both the **Open Tron Orchestration Engine** and **CJAE / TEE modules**—requires a paid Commercial License.
+* **Restrictions:** You may not redistribute, sublicense, or offer Open Tron or CJAE as a hosted or managed service.
+
+**Ready for a Proof-of-Concept or Production Quote?**
+We offer **guided 30-day enterprise pilots** with direct engineering support. Contact `ciorica.roxana@gmail.com` or visit [opentron.it.com](https://opentron.it.com) for inquiries.
 
 © 2026 Ermis & Roxana. All Rights Reserved.
