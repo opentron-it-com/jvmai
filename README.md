@@ -21,6 +21,10 @@
 </p>
 
 ---
+## Verified Research & Benchmarks
+
+* **Erdős Problem #778 (K₇ & K₈ Winning Strategy Certificates):** Engineered, solved, and independently verified using JVMAI.  
+  [![DOI](https://zenodo.org/badge/github/1498816618.svg)](https://doi.org/10.5281/zenodo.25297299)
 
 ## What is Open Tron?
 
