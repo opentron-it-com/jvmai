@@ -56,6 +56,12 @@ public class ConnectorState {
     @Column(name = "pending_token_url", length = 512)
     private String pendingTokenUrl;
 
+    @Column(name = "pending_oauth_state", length = 128)
+    private String pendingOAuthState;
+
+    @Column(name = "pending_oauth_expires_at")
+    private Instant pendingOAuthExpiresAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -117,6 +123,12 @@ public class ConnectorState {
 
     public String getPendingTokenUrl() { return pendingTokenUrl; }
     public void setPendingTokenUrl(String v) { this.pendingTokenUrl = v; }
+
+    public String getPendingOAuthState() { return pendingOAuthState; }
+    public void setPendingOAuthState(String v) { this.pendingOAuthState = v; }
+
+    public Instant getPendingOAuthExpiresAt() { return pendingOAuthExpiresAt; }
+    public void setPendingOAuthExpiresAt(Instant v) { this.pendingOAuthExpiresAt = v; }
 
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

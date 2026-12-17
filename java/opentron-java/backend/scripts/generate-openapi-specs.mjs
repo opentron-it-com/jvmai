@@ -374,20 +374,6 @@ const spec = {
         responses: { "200": htmlResponse("OAuth start page") }
       }
     },
-    "/v1/connectors/{connectorId}/oauth/callback": {
-      get: {
-        tags: ["Connectors"],
-        summary: "OAuth callback",
-        operationId: "connectorOAuthCallback",
-        parameters: [
-          p("connectorId", "Connector identifier"),
-          q("code", "OAuth authorization code"),
-          q("state", "OAuth state"),
-          q("error", "OAuth error code")
-        ],
-        responses: { "200": htmlResponse("OAuth callback response") }
-      }
-    },
     "/v1/demo/generate-react-auth": {
       post: {
         tags: ["Demo"],

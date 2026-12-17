@@ -516,44 +516,6 @@ paths:
             text/html:
               schema:
                 type: string
-  /v1/connectors/{connectorId}/oauth/callback:
-    get:
-      tags:
-        - Connectors
-      summary: OAuth callback
-      operationId: connectorOAuthCallback
-      parameters:
-        - name: connectorId
-          in: path
-          required: true
-          schema:
-            type: string
-          description: Connector identifier
-        - name: code
-          in: query
-          required: false
-          schema:
-            type: string
-          description: OAuth authorization code
-        - name: state
-          in: query
-          required: false
-          schema:
-            type: string
-          description: OAuth state
-        - name: error
-          in: query
-          required: false
-          schema:
-            type: string
-          description: OAuth error code
-      responses:
-        200:
-          description: OAuth callback response
-          content:
-            text/html:
-              schema:
-                type: string
   /v1/demo/generate-react-auth:
     post:
       tags:

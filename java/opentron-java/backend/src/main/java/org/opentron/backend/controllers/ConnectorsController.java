@@ -19,6 +19,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.*;
 
 @RestController
@@ -119,12 +122,20 @@ public class ConnectorsController {
             state.setPendingClientId(clientId);
             state.setPendingClientSecret(clientSecret != null ? clientSecret : "");
             state.setPendingTokenUrl(cfg.get("token_url"));
+            String oauthState = generateOAuthState();
+            state.setPendingOAuthState(oauthState);
+            state.setPendingOAuthExpiresAt(Instant.now().plusSeconds(10 * 60));
             state.setSyncState("oauth_pending");
             connectorStateRepo.save(state);
 
             String redirectUri = buildRedirectUri(connectorId);
-            String oauthStart  = buildAuthUrl(
-                cfg.get("auth_url"), clientId, cfg.get("scopes"), redirectUri, connectorId);
+            String oauthStart = buildAuthUrl(
+                cfg.get("auth_url"),
+                clientId,
+                cfg.get("scopes"),
+                redirectUri,
+                oauthState
+            );
 
             Map<String, Object> resp = new HashMap<>();
             resp.put("connector_id", connectorId);
@@ -178,6 +189,7 @@ public class ConnectorsController {
 
     // ── OAuth callback ────────────────────────────────────────────────────
 
+    // Intentionally omitted from the generated OpenAPI specification.
     @GetMapping(path = "/{connectorId}/oauth/callback", produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> oauthCallback(
             @PathVariable String connectorId,
@@ -185,36 +197,39 @@ public class ConnectorsController {
             @RequestParam(required = false) String state,
             @RequestParam(required = false) String error) {
 
-        logger.info("OAuth callback connector={} state={} error={}", connectorId, state, error);
-
-        if (error != null && !error.isBlank()) {
-            return html("<h1>Authorization denied</h1><p>" + escape(error)
-                + "</p><p>Close this window and try again.</p>", 400);
-        }
-        if (code == null || code.isBlank()) {
-            return html("<h1>Error</h1><p>Missing authorization code.</p>", 400);
-        }
-
         // Load credentials from DB — survives server restarts
         ConnectorState pending = connectorStateRepo.findById(connectorId).orElse(null);
 
         if (pending != null && pending.getPendingClientId() != null) {
+            if (!validOAuthState(pending, state)) {
+                logger.warn("[OAuth] Rejected callback with invalid or expired state for connector={}", connectorId);
+                return html("<h1>Error</h1><p>Invalid or expired OAuth state.</p>", 400);
+            }
+
+            if (error != null && !error.isBlank()) {
+                clearPendingOAuth(pending);
+                connectorStateRepo.save(pending);
+                return html("<h1>Authorization denied</h1><p>" + escape(error)
+                    + "</p><p>Close this window and try again.</p>", 400);
+            }
+            if (code == null || code.isBlank()) {
+                clearPendingOAuth(pending);
+                connectorStateRepo.save(pending);
+                return html("<h1>Error</h1><p>Missing authorization code.</p>", 400);
+            }
+
             String clientId     = pending.getPendingClientId();
             String clientSecret = pending.getPendingClientSecret();
             String tokenUrl     = pending.getPendingTokenUrl();
             String redirectUri  = buildRedirectUri(connectorId);
 
             try {
+                clearPendingOAuth(pending);
+                connectorStateRepo.save(pending);
+
                 var saved = oauthService.exchangeCode(
                         connectorId, connectorId, tokenUrl,
                         clientId, clientSecret, code, redirectUri);
-
-                // Clear pending fields and mark connected
-                pending.setPendingClientId(null);
-                pending.setPendingClientSecret(null);
-                pending.setPendingTokenUrl(null);
-                pending.setSyncState("idle");
-                connectorStateRepo.save(pending);
 
                 // connect() validates the token and sets connected=true
                 Map<String, Object> result = connectorStateService.connect(
@@ -274,9 +289,23 @@ public class ConnectorsController {
             Path tempDir = Files.createTempDirectory("connectors-ingest-");
             if (files != null) {
                 for (MultipartFile f : files) {
-                    String name = f.getOriginalFilename();
-                    if (name == null) name = UUID.randomUUID().toString();
-                    Path out = tempDir.resolve(name);
+                    String originalName = f.getOriginalFilename();
+                    String extension = "";
+                    if (originalName != null) {
+                        int dotIndex = originalName.lastIndexOf('.');
+                        if (dotIndex >= 0 && dotIndex < originalName.length() - 1) {
+                            String candidate = originalName.substring(dotIndex + 1);
+                            if (candidate.matches("[A-Za-z0-9]{1,10}")) {
+                                extension = "." + candidate;
+                            }
+                        }
+                    }
+
+                    Path out = tempDir.resolve(UUID.randomUUID() + extension).normalize();
+                    if (!out.startsWith(tempDir.normalize())) {
+                        throw new SecurityException("Upload path escapes temporary directory");
+                    }
+
                     try (InputStream in = f.getInputStream()) {
                         Files.copy(in, out, StandardCopyOption.REPLACE_EXISTING);
                     }
@@ -309,6 +338,34 @@ public class ConnectorsController {
 
     private String buildRedirectUri(String connectorId) {
         return appBaseUrl + "/v1/connectors/" + connectorId + "/oauth/callback";
+    }
+
+    private String generateOAuthState() {
+        byte[] random = new byte[32];
+        new SecureRandom().nextBytes(random);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+    }
+
+    private boolean validOAuthState(ConnectorState pending, String suppliedState) {
+        String expectedState = pending.getPendingOAuthState();
+        Instant expiresAt = pending.getPendingOAuthExpiresAt();
+        if (expectedState == null || suppliedState == null
+                || expiresAt == null || Instant.now().isAfter(expiresAt)) {
+            return false;
+        }
+
+        byte[] expected = expectedState.getBytes(StandardCharsets.UTF_8);
+        byte[] supplied = suppliedState.getBytes(StandardCharsets.UTF_8);
+        return MessageDigest.isEqual(expected, supplied);
+    }
+
+    private void clearPendingOAuth(ConnectorState pending) {
+        pending.setPendingClientId(null);
+        pending.setPendingClientSecret(null);
+        pending.setPendingTokenUrl(null);
+        pending.setPendingOAuthState(null);
+        pending.setPendingOAuthExpiresAt(null);
+        pending.setSyncState("idle");
     }
 
     private String buildAuthUrl(String authUrl, String clientId, String scopes,
