@@ -80,12 +80,11 @@ public class ManagementController {
                 && !analyticsHost.isBlank()
                 && !analyticsKey.isBlank();
 
-        return Mono.just(ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(Map.of(
-                "enabled", enabled,
-                "anon_id", "opentron-anon-" + System.getenv().getOrDefault("HOSTNAME", "local"),
-                "host", enabled ? analyticsHost : "",
-                "key", enabled ? analyticsKey : ""
-        )));
+        return Mono.just(ResponseEntity.ok().body(Map.of(
+                    "enabled", enabled,
+                    "anon_id", "opentron-anon-" + System.getenv().getOrDefault("HOSTNAME", "local"),
+                    "host", enabled ? analyticsHost : ""
+                )));
     }
 
     @PostMapping(path = "/tools/{toolName}/credentials", consumes = MediaType.APPLICATION_JSON_VALUE)
