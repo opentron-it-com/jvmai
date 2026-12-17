@@ -21,10 +21,12 @@
 </p>
 
 ---
-## Verified Research & Benchmarks
 
-* **Erdős Problem #778 (K₇ & K₈ Winning Strategy Certificates):** Engineered, solved, and independently verified using JVMAI.  
-  [![DOI](https://zenodo.org/badge/github/1498816618.svg)](https://doi.org/10.5281/zenodo.25297299)
+Verified Research & Benchmarks
+
+• Erdős Problem #778 (K₇ & K₈ Winning Strategy Certificates): Engineered, solved, and independently verified using JVMAI. 
+
+• OpenTron JVMAI — Deterministic NIST ACVP FIPS 203 (ML-KEM-1024) Verification Proof: Self-verified against 112/112 NIST ACVP vectors with Project Panama off-heap zeroization.
 
 ## What is Open Tron?
 
