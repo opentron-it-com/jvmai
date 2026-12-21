@@ -139,6 +139,9 @@ export interface ChatMessage {
   // so DownloadCodeButton there can offer one zip of the *entire* run's code
   // instead of only the single agent bubble it's rendered under.
   codeArchiveContent?: string;
+  isJayMessage?: boolean;
+  // Older saved voice turns used this flag before Jay messages were tagged.
+  hiddenFromChatUI?: boolean;
 }
 
 export interface Conversation {

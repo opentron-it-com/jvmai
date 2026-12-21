@@ -411,6 +411,21 @@ public class CloudModelService {
         payload.put("model", model);
         payload.put("max_tokens", Math.max(256, maxTokens));
 
+        if ("claude-haiku-5-5".equals(model)) {
+            payload.put("tools", List.of(
+                    Map.of(
+                            "type", "web_search_20260318",
+                            "name", "web_search",
+                            "max_uses", 5
+                    ),
+                    Map.of(
+                    "type", "web_fetch_20260318",
+                    "name", "web_fetch",
+                    "max_uses", 5
+                    )
+            ));
+        }
+
         String systemPrompt = null;
         List<Map<String, Object>> anthropicMessages = new ArrayList<>();
 
@@ -516,11 +531,9 @@ public class CloudModelService {
             
             Map<String, Object> response = objectMapper.readValue(sb.toString(), Map.class);
             
-            // Extract content
-            List<Map<String, Object>> content_blocks = (List<Map<String, Object>>) response.get("content");
-            String content = "";
-            if (content_blocks != null && !content_blocks.isEmpty()) {
-                content = (String) content_blocks.get(0).get("text");
+            String content = extractAnthropicText(response.get("content"));
+            if (content.isBlank()) {
+                content = extractAnthropicText(response.get("output_text"));
             }
             
             // Build OpenAI-compatible response
@@ -561,6 +574,22 @@ public class CloudModelService {
             logger.info("Anthropic response length: {} chars", content.length());
             return result;
         }
+    }
+
+    static String extractAnthropicText(Object content) {
+        if (!(content instanceof List<?> contentBlocks)) {
+            return "";
+        }
+
+        StringJoiner text = new StringJoiner("\n");
+        for (Object block : contentBlocks) {
+            if (block instanceof Map<?, ?> contentBlock
+                    && "text".equals(contentBlock.get("type"))
+                    && contentBlock.get("text") instanceof String blockText) {
+                text.add(blockText);
+            }
+        }
+        return text.toString();
     }
 
     /**

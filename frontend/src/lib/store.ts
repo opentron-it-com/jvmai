@@ -173,6 +173,10 @@ interface AppState {
   deepResearch: boolean;
   setDeepResearch: (on: boolean) => void;
 
+  // Chat mode
+  talkWithJ: boolean;
+  setTalkWithJ: (on: boolean) => void;
+
   // Actions: models & server
   setModels: (models: ModelInfo[]) => void;
   setModelsLoading: (loading: boolean) => void;
@@ -244,7 +248,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
     models: [],
     modelsLoading: true,
-    selectedModel: '',
+    selectedModel: 'claude-haiku-5-5',
     serverInfo: null,
     savings: null,
 
@@ -448,12 +452,15 @@ export const useAppStore = create<AppState>((set, get) => {
     deepResearch: false,
     setDeepResearch: (on: boolean) => set({ deepResearch: on }),
 
+    talkWithJ: false,
+    setTalkWithJ: (on: boolean) => set({ talkWithJ: on }),
+
     // -- Models & server --------------------------------------------
 
     setModels: (models: ModelInfo[]) =>
       set((state) =>
         !state.selectedModel && models.length > 0
-          ? { models, selectedModel: models[0].id }
+          ? { models, selectedModel: models.some((model) => model.id === 'claude-haiku-5-5') ? 'claude-haiku-5-5' : models[0].id }
           : { models },
       ),
     setModelsLoading: (loading: boolean) => set({ modelsLoading: loading }),

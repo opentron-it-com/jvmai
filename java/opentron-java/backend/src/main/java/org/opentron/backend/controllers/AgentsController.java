@@ -89,6 +89,7 @@ public class AgentsController {
                                 payload.put("selected_model", model);
                             }
                             payload.put("message", "Agent " + agent + (model != null && !model.isBlank() ? " (" + model + ")" : "") + " is thinking...");
+                            coordinator.updateLiveAgentActivity(agent, "running", "Thinking" + (model != null && !model.isBlank() ? " with " + model : ""));
                             sink.next(sseEvent("agent_start", payload));
                         }
 
@@ -120,6 +121,7 @@ public class AgentsController {
                                 payload.put("model", model);
                                 payload.put("selected_model", model);
                             }
+                            coordinator.updateLiveAgentActivity(agent, "completed", "Finished");
                             sink.next(sseEvent("agent_done", payload));
                         }
 
@@ -129,6 +131,7 @@ public class AgentsController {
                             payload.put("agent", agent);
                             payload.put("error", error);
                             if (model != null && !model.isBlank()) payload.put("model", model);
+                            coordinator.updateLiveAgentActivity(agent, "error", error);
                             sink.next(sseEvent("agent_error", payload));
                         }
 
@@ -144,6 +147,7 @@ public class AgentsController {
                             payload.put("agent", agent);
                             payload.put("model", model);
                             payload.put("selected_model", model);
+                            coordinator.updateLiveAgentActivity(agent, "running", "Routed to " + model);
                             sink.next(sseEvent("agent_model_resolved", payload));
                         }
 
@@ -153,6 +157,7 @@ public class AgentsController {
                             Map<String, Object> payload = new java.util.HashMap<>();
                             payload.put("agent", agent);
                             payload.put("message", message);
+                            coordinator.updateLiveAgentActivity(agent, "running", message);
                             sink.next(sseEvent("agent_step", payload));
                         }
                     };

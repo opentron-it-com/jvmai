@@ -38,4 +38,33 @@ class CloudModelServiceTest {
         assertEquals("user", anthropicMessages.get(0).get("role"));
         assertEquals("Hello there", anthropicMessages.get(0).get("content"));
     }
+
+    @Test
+    void buildAnthropicPayloadEnablesWebSearchForHaiku() {
+        CloudModelService service = new CloudModelService(new NetworkPolicyService(true));
+
+        Map<String, Object> haikuPayload = service.buildAnthropicPayload("claude-haiku-5-5", List.of(), 2000);
+        assertEquals(
+                List.of(
+                        Map.of("type", "web_search_20260318", "name", "web_search", "max_uses", 5),
+                        Map.of("type", "web_fetch_20260318", "name", "web_fetch", "max_uses", 5)
+                ),
+                haikuPayload.get("tools")
+        );
+
+        Map<String, Object> sonnetPayload = service.buildAnthropicPayload("claude-sonnet-5-5", List.of(), 2000);
+        assertFalse(sonnetPayload.containsKey("tools"), "Web search should only be enabled for Haiku");
+    }
+
+    @Test
+    void extractAnthropicTextSkipsWebSearchToolBlocks() {
+        List<Map<String, Object>> contentBlocks = List.of(
+                Map.of("type", "server_tool_use", "name", "web_search"),
+                Map.of("type", "web_search_tool_result", "content", List.of()),
+                Map.of("type", "text", "text", "Search result summary."),
+                Map.of("type", "text", "text", "Additional detail.")
+        );
+
+        assertEquals("Search result summary.\nAdditional detail.", CloudModelService.extractAnthropicText(contentBlocks));
+    }
 }

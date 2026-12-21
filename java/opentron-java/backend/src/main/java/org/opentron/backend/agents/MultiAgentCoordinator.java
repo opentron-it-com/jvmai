@@ -13,6 +13,7 @@ import org.opentron.backend.util.HuggingFaceService;
 import org.opentron.backend.memory.MemoryService;
 import org.opentron.backend.pricing.PricingService;
 import org.opentron.backend.services.ModelSelectorService;
+import org.opentron.backend.services.CoordinatorNarrationService;
 import org.opentron.backend.util.GeminiCodeModelService;
 import org.opentron.backend.security.confidential.ConfidentialAI;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,10 +46,14 @@ public class MultiAgentCoordinator {
     @SuppressWarnings("unused")
     @Autowired(required = false)
     private GeminiCodeModelService geminiService;
+    @Autowired(required = false)
+    private CoordinatorNarrationService narrationService;
 
     private final Map<String, SpecializedAgent> agents = new ConcurrentHashMap<>();
+    private final Map<String, Map<String, Object>> liveAgentActivity = new ConcurrentHashMap<>();
     private final BlockingQueue<AgentMessage> messageQueue = new LinkedBlockingQueue<>();
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    private final Map<String, String> lastNarratedActivity = new ConcurrentHashMap<>();
 
     public MultiAgentCoordinator(OllamaCliService ollamaService, HuggingFaceService huggingFaceService,
                                  ModelSelectorService modelSelectorService, CloudModelService cloudModelService,
@@ -183,8 +188,12 @@ public class MultiAgentCoordinator {
     public Map<String, Object> processRequest(String userRequest, String context,
                                                StreamingCoordinatorCallback callback,
                                                Map<String, String> apiKeyOverrides) {
-        logger.info("Processing coordinator request with overrides={}", apiKeyOverrides);
+                logger.info("Processing coordinator request with overrides={}", apiKeyOverrides);
         long start = System.currentTimeMillis();
+        lastNarratedActivity.clear();
+        if (narrationService != null) {
+            narrationService.emit("STARTED", "Tron Coordinator has initiated analysis for your request.", false);
+        }
         try {
             if (apiKeyOverrides != null && !apiKeyOverrides.isEmpty()) {
                 logger.info("Reinitializing agent models using API-key overrides");
@@ -205,15 +214,46 @@ public class MultiAgentCoordinator {
             response.put("elapsed_ms",  totalTime);
             response.put("agents_used", result.get("agents_used"));
             logger.info("Coordinator completed in {}ms", totalTime);
+
+            if (narrationService != null) {
+                long seconds = Math.max(1, Math.round(totalTime / 1000.0));
+                narrationService.emit("COMPLETED",
+                        "Coordinator completed execution in " + seconds + " seconds using agents " + result.get("agents_used") + ".",
+                        true);
+            }
             return response;
         } catch (Exception e) {
             logger.error("Coordinator error", e);
             long totalTime = System.currentTimeMillis() - start;
+            if (narrationService != null) {
+                narrationService.emit("FAILED", "Coordinator encountered an error: " + e.getMessage(), true);
+            }
             Map<String, Object> response = new HashMap<>();
             response.put("error",      e.getMessage());
             response.put("elapsed_ms", totalTime);
             response.put("status",     "error");
             return response;
+        }
+
+    }
+
+    public void updateLiveAgentActivity(String agent, String status, String activity) {
+        if (agent == null || agent.isBlank()) return;
+        Map<String, Object> snapshot = new HashMap<>();
+        snapshot.put("name", agent);
+        snapshot.put("status", status == null ? "unknown" : status);
+        if (activity != null && !activity.isBlank()) snapshot.put("current_activity", activity);
+        snapshot.put("updated_at", System.currentTimeMillis());
+        String key = agent.toLowerCase(Locale.ROOT);
+        liveAgentActivity.put(key, snapshot);
+
+        if (narrationService != null && activity != null && !activity.isBlank()) {
+            String signature = status + ":" + activity;
+            String previous = lastNarratedActivity.put(key, signature);
+            if (!signature.equals(previous)) {
+                narrationService.emit("AGENT_" + key.toUpperCase(Locale.ROOT),
+                        "Agent " + agent + " (" + status + "): " + activity, false);
+            }
         }
     }
 
@@ -236,6 +276,7 @@ public class MultiAgentCoordinator {
             for (Map.Entry<String, SpecializedAgent> entry : agents.entrySet()) {
                 statuses.put(entry.getKey(), entry.getValue().getStatus());
             }
+            liveAgentActivity.forEach((name, activity) -> statuses.put(name, activity));
             return statuses;
         } catch (Exception e) {
             logger.error("Error building agent statuses", e);

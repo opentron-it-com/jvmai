@@ -15,7 +15,12 @@ function getGreeting(): string {
 }
 
 export function ChatArea() {
-  const messages = useAppStore((s) => s.messages);
+  const storedMessages = useAppStore((s) => s.messages);
+  const talkWithJ = useAppStore((s) => s.talkWithJ);
+  const messages = storedMessages.filter((message) => {
+    const isJayMessage = message.isJayMessage || message.hiddenFromChatUI;
+    return talkWithJ ? isJayMessage : !isJayMessage;
+  });
   const streamState = useAppStore((s) => s.streamState);
   const systemPanelOpen = useAppStore((s) => s.systemPanelOpen);
   const toggleSystemPanel = useAppStore((s) => s.toggleSystemPanel);

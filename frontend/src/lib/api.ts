@@ -1,4 +1,5 @@
 import type { ModelInfo, SavingsData, ServerInfo } from '../types';
+import { cleanSpeechTranscript } from './speech-transcript';
 
 
 declare global {
@@ -501,98 +502,101 @@ export async function setSearchKey(key: string | null, provider?: string | null)
   return res.json();
 }
 
-// Speech interfaces
-export interface TranscriptionResult {
-  text: string;
-  language: string | null;
-  confidence: number | null;
-  duration_seconds: number;
-}
-
+// Backend-owned speech interface. Audio capture is in the UI; STT, Haiku and Kokoro TTS run in the Java backend.
 export interface SpeechHealth {
   available?: boolean;
   backend?: string;
   voice?: string;
+  model?: string;
   reason?: string;
   status?: string;
 }
 
-export async function transcribeAudio(audioBlob: Blob, filename = 'recording.webm'): Promise<TranscriptionResult> {
-  if (isTauri()) {
-    try {
-      const buffer = await audioBlob.arrayBuffer();
-      return await tauriInvoke<TranscriptionResult>('transcribe_audio', {
-        audioData: Array.from(new Uint8Array(buffer)),
-        filename,
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(msg || 'Transcription failed');
+export interface VoiceChatResult {
+  transcript: string;
+  response: string;
+  model: string;
+  audio_base64: string;
+  audio_format: string;
+}
+
+async function recordingToPcmWav(blob: Blob): Promise<Blob> {
+  const context = new AudioContext();
+  try {
+    const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+    const rate = 16000;
+    const ratio = rate / decoded.sampleRate;
+    const length = Math.max(1, Math.floor(decoded.length * ratio));
+    const mono = new Float32Array(length);
+    for (let channel = 0; channel < decoded.numberOfChannels; channel += 1) {
+      const source = decoded.getChannelData(channel);
+      for (let i = 0; i < length; i += 1) {
+        const position = i / ratio;
+        const left = Math.floor(position);
+        const right = Math.min(left + 1, source.length - 1);
+        mono[i] += (source[left] + (source[right] - source[left]) * (position - left)) / decoded.numberOfChannels;
+      }
     }
-  }
-  const formData = new FormData();
-  formData.append('file', audioBlob, filename);
-  const res = await apiFetch(`/v1/speech/transcribe`, {
-    method: 'POST',
-    body: formData,
-  });
-  if (!res.ok) {
-    let detail = "";
-    try {
-      const body = await res.json();
-      detail = typeof body.detail === 'string' ? body.detail : "";
-    } catch {
-      //
+    const dataSize = mono.length * 2;
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+    const write = (offset: number, text: string) => Array.from(text).forEach((char, index) => view.setUint8(offset + index, char.charCodeAt(0)));
+    write(0, 'RIFF'); view.setUint32(4, 36 + dataSize, true); write(8, 'WAVE'); write(12, 'fmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    write(36, 'data'); view.setUint32(40, dataSize, true);
+    for (let i = 0; i < mono.length; i += 1) {
+      const sample = Math.max(-1, Math.min(1, mono[i]));
+      view.setInt16(44 + i * 2, sample < 0 ? sample * 32768 : sample * 32767, true);
     }
-    throw new Error(detail || `Transcription failed: ${res.status}`);
+    return new Blob([buffer], { type: 'audio/wav' });
+  } finally {
+    await context.close();
   }
-  return res.json();
 }
 
 export async function fetchSpeechHealth(): Promise<SpeechHealth> {
-  if (isTauri()) {
-    try {
-      return await tauriInvoke<SpeechHealth>('speech_health');
-    } catch {
-      return { available: false };
-    }
+  try {
+    const res = await apiFetch('/v1/voice/health');
+    if (!res.ok) return { available: false };
+    return res.json();
+  } catch {
+    return { available: false };
   }
-  const res = await apiFetch(`/v1/jarvis/health`);
-  if (!res.ok) return { available: false };
-  return res.json();
 }
 
-export interface JarvisSynthesisResult {
-  status: string;
-  audio_base64?: string;
-  voice_id?: string;
-  audio_format?: string;
-  text_length?: number;
-  duration_estimate_ms?: number;
-  error_message?: string;
+export interface VoiceTranscriptResult {
+  transcript: string;
 }
 
-export async function synthesizeWithJarvis(text: string): Promise<JarvisSynthesisResult> {
-  if (!text || !text.trim()) {
-    throw new Error('Text cannot be empty');
+export async function transcribeVoiceTurn(audioBlob: Blob, filename = 'voice.wav'): Promise<VoiceTranscriptResult> {
+  const form = new FormData();
+  form.append('audio', await recordingToPcmWav(audioBlob), filename);
+  const res = await apiFetch('/v1/voice/chat', { method: 'POST', body: form });
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(error.error || `Voice transcription failed: ${res.status}`);
   }
-  
-  const res = await apiFetch(`/v1/jarvis/speak`, {
+  const result = await res.json() as VoiceTranscriptResult;
+  return { transcript: cleanSpeechTranscript(result.transcript || '') };
+}
+
+export async function sendVoiceTextTurn(text: string): Promise<VoiceChatResult> {
+  const res = await apiFetch('/v1/voice/text', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }),
   });
-  
   if (!res.ok) {
-    let detail = '';
-    try {
-      const body = await res.json();
-      detail = typeof body.error_message === 'string' ? body.error_message : '';
-    } catch {}
-    throw new Error(detail || `Jarvis TTS failed: ${res.status}`);
+    const error = await res.json().catch(() => ({}));
+    throw new Error(error.error || `Jay request failed: ${res.status}`);
   }
-  
-  return res.json();
+  return res.json() as Promise<VoiceChatResult>;
+}
+
+export function voiceAudioBlob(result: VoiceChatResult): Blob {
+  const binary = atob(result.audio_base64);
+  return new Blob([Uint8Array.from(binary, (char) => char.charCodeAt(0))], { type: result.audio_format || 'audio/wav' });
 }
 
 // Agent/Memory types
@@ -917,6 +921,17 @@ export async function sendblueHealth(): Promise<any> { throw new Error('Not impl
 
 // Multi-Agent Coordinator API
 // Multi-Agent Coordinator API with improved error handling
+export async function searchInternet(query: string): Promise<Array<{ title: string; link: string; snippet: string }>> {
+  const response = await apiFetch('/v1/settings/search/query', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ q: query, limit: 5 }),
+  });
+  if (!response.ok) throw new Error(`Web search failed: HTTP ${response.status}`);
+  const payload = await response.json();
+  return Array.isArray(payload.results) ? payload.results : [];
+}
+
 async function handleApiError(res: Response, action: string): Promise<never> {
   try {
     const errorData = await res.json();

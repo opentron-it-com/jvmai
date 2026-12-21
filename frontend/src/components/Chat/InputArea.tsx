@@ -1,15 +1,17 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Send, Square, Paperclip, Search, Bot } from 'lucide-react';
+import { Send, Square, Paperclip, Search, Bot, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppStore, generateId } from '../../lib/store';
 import { streamChat, streamResearch, chatCompletionSimple } from '../../lib/sse';
-import { apiFetch, fetchSavings, getBase, coordinateAgents, detectDomains } from '../../lib/api';
+import { apiFetch, fetchSavings, getBase, coordinateAgents, detectDomains, getAgentStatuses, searchInternet, sendVoiceTextTurn, voiceAudioBlob, type VoiceChatResult, type VoiceTranscriptResult } from '../../lib/api';
 import { parseCoordinatorResponse } from '../../lib/coordinator-helpers';
 import { listConnectors, getSyncStatus } from '../../lib/connectors-api';
-import { MicButton } from './MicButton';
-import { useSpeech } from '../../hooks/useSpeech';
 import { AvatarOrb } from './AvatarOrb';
+import { useSpeech } from '../../hooks/useSpeech';
 import { getChatAvatarState } from './ChatVoiceIntegration';
+import { buildVisibleCoordinatorSnapshot, isCoordinatorStatusQuestion, isProjectImplementationRequest } from '../../lib/voice-status';
+import { subscribeCoordinatorNarration } from '../../lib/narration';
+
 
 import type {
   ChatMessage,
@@ -19,6 +21,20 @@ import type {
   TokenUsage,
   ToolCallInfo,
 } from '../../types';
+
+async function playVoiceAudio(blob: Blob): Promise<void> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const audio = new Audio(url);
+    await new Promise<void>((resolve, reject) => {
+      audio.onended = () => resolve();
+      audio.onerror = () => reject(new Error('Could not play Jay’s voice reply.'));
+      void audio.play().catch(reject);
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 function useResearchCorpusSync(enabled: boolean): {
   syncing: boolean;
@@ -76,7 +92,7 @@ function useResearchCorpusSync(enabled: boolean): {
 
 export function InputArea() {
   const [input, setInput] = useState('');
-  const [useTronMode, setUseTronMode] = useState(true);
+  const [useTronMode, setUseTronMode] = useState(false);
   // When Tron Mode is off and a message looks like it spans multiple
   // specialist domains, sendMessage() pauses and populates this instead of
   // sending immediately, so we can offer a one-click "run this through Tron"
@@ -92,6 +108,8 @@ export function InputArea() {
   // so the same message isn't re-flagged in a loop.
   const skipDomainCheckRef = useRef(false);
   const accumulatedContentRef = useRef('');
+  const voiceReplyRef = useRef(false);
+  const speechSubmitRef = useRef<((turn: VoiceTranscriptResult) => void) | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -110,7 +128,6 @@ export function InputArea() {
   const selectedModel = useAppStore((s) => s.selectedModel);
   const streamState = useAppStore((s) => s.streamState);
   const messages = useAppStore((s) => s.messages);
-  const speechEnabled = useAppStore((s) => s.settings.speechEnabled);
   const maxTokens = useAppStore((s) => s.settings.maxTokens);
   const temperature = useAppStore((s) => s.settings.temperature);
   const createConversation = useAppStore((s) => s.createConversation);
@@ -121,16 +138,11 @@ export function InputArea() {
   const modelLoading = useAppStore((s) => s.modelLoading);
   const deepResearch = useAppStore((s) => s.deepResearch);
   const setDeepResearch = useAppStore((s) => s.setDeepResearch);
+  const talkWithJ = useAppStore((s) => s.talkWithJ);
+  const setTalkWithJ = useAppStore((s) => s.setTalkWithJ);
   const corpusSync = useResearchCorpusSync(deepResearch);
-  const streamingEnabled = useAppStore((s) => s.settings.streamingEnabled);
-
-  const {
-    state: speechState,
-    error: speechError,
-    available: speechAvailable,
-    startRecording,
-    stopRecording,
-  } = useSpeech();
+  const speechEnabled = useAppStore((s) => s.settings.speechEnabled);
+  const { state: speechState, error: speechError, available: speechAvailable, startHandsFree, stopHandsFree } = useSpeech();
 
   const prevModelRef = useRef(selectedModel);
   useEffect(() => {
@@ -146,40 +158,16 @@ export function InputArea() {
     prevModelRef.current = selectedModel;
   }, [selectedModel, streamState.isStreaming, resetStream]);
 
-  const micDisabled = !speechEnabled || !speechAvailable || streamState.isStreaming;
-  const micReason: 'not-enabled' | 'no-backend' | 'streaming' | undefined =
-    !speechEnabled ? 'not-enabled'
-    : !speechAvailable ? 'no-backend'
-    : streamState.isStreaming ? 'streaming'
-    : undefined;
-
-  useEffect(() => {
-    if (speechError) {
-      toast.error(speechError, { duration: 8000 });
-    }
-  }, [speechError]);
-
-  const handleMicClick = useCallback(async () => {
-    if (speechState === 'recording') {
-      try {
-        const text = await stopRecording();
-        if (text) {
-          setInput((prev) => (prev ? prev + ' ' + text : text));
-        }
-      } catch {
-        // Error is captured in useSpeech
-      }
-    } else {
-      await startRecording();
-    }
-  }, [speechState, startRecording, stopRecording]);
-
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = Math.min(el.scrollHeight, 200) + 'px';
   }, [input]);
+
+  useEffect(() => {
+    if (speechError) toast.error(speechError, { duration: 8000 });
+  }, [speechError]);
 
   const stopStreaming = useCallback(() => {
     abortRef.current?.abort();
@@ -190,15 +178,52 @@ export function InputArea() {
     resetStream();
   }, [resetStream]);
 
-  const sendMessage = useCallback(async () => {
-    const content = input.trim();
-    if (!content || streamState.isStreaming) return;
-    if (!useTronMode && !selectedModel) {
+  const sendMessage = useCallback(async (voiceTurn?: VoiceTranscriptResult) => {
+    const content = (voiceTurn?.transcript ?? input).trim();
+    if (voiceTurn && !talkWithJ) return;
+    if (!content) return;
+    const isAgentStatusRequest = isCoordinatorStatusQuestion(content);
+    const isVoiceTurn = voiceTurn !== undefined;
+    const routeJayRequestToCoordinator = talkWithJ && isProjectImplementationRequest(content);
+    const coordinatorRequest = (!talkWithJ && useTronMode) || routeJayRequestToCoordinator;
+    if (talkWithJ && isAgentStatusRequest) {
+      if (isVoiceTurn) stopHandsFree();
+      const state = useAppStore.getState();
+      const statusSnapshot = buildVisibleCoordinatorSnapshot(
+        state.messages,
+        content,
+        state.streamState.isStreaming,
+        state.streamState.phase,
+      );
+      const statusPrompt = `${content}\n\nUse only this snapshot read from the visible Tron Coordinator window. Report the requested agent or summarize all shown agents. Do not infer activity that is not shown.\n${statusSnapshot}`;
+      try {
+        const reply = await sendVoiceTextTurn(statusPrompt);
+        if (isVoiceTurn) {
+          await playVoiceAudio(voiceAudioBlob(reply));
+        } else if (activeId) {
+          addMessage(activeId, {
+            id: generateId(), role: 'assistant', content: reply.response,
+            timestamp: Date.now(), isJayMessage: true, hiddenFromChatUI: true,
+          });
+        }
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Jay could not read the current coordinator status.');
+      } finally {
+        if (isVoiceTurn && talkWithJ && speechEnabled && speechAvailable) void startHandsFree((turn) => speechSubmitRef.current?.(turn));
+      }
+      return;
+    }
+    if (streamState.isStreaming && !isVoiceTurn) return;
+    if (streamState.isStreaming && isVoiceTurn && !isAgentStatusRequest) return;
+    const statusVoiceInterrupt = false;
+    const requestModel = talkWithJ && !routeJayRequestToCoordinator ? 'claude-haiku-5-5' : selectedModel;
+    voiceReplyRef.current = talkWithJ && !routeJayRequestToCoordinator;
+    if (!coordinatorRequest && !talkWithJ && !selectedModel) {
       toast.error('Pick a model first (?K)');
       return;
     }
 
-    if (!useTronMode && !skipDomainCheckRef.current) {
+    if (!isVoiceTurn && !coordinatorRequest && !talkWithJ && !isAgentStatusRequest && !skipDomainCheckRef.current) {
       try {
         const preview = await detectDomains(content);
         if (preview.multi_domain) {
@@ -215,10 +240,12 @@ export function InputArea() {
 
     let convId = activeId;
     if (!convId) {
-      convId = createConversation(useTronMode ? 'Tron' : selectedModel);
+      convId = createConversation(coordinatorRequest ? 'Tron' : talkWithJ ? 'claude-haiku-5-5' : selectedModel);
     }
 
-    const priorMessages = useAppStore.getState().messages;
+    const priorMessages = useAppStore.getState().messages.filter(
+      (message) => !message.isJayMessage && !message.hiddenFromChatUI,
+    );
     const contextHistory = priorMessages
       .map((m) => `${m.role === 'assistant' ? 'Assistant' : 'User'}: ${m.content}`)
       .join('\n\n');
@@ -228,19 +255,44 @@ export function InputArea() {
       role: 'user',
       content,
       timestamp: Date.now(),
+      isJayMessage: talkWithJ && !routeJayRequestToCoordinator || undefined,
     };
-    addMessage(convId, userMsg);
+    if (!statusVoiceInterrupt) addMessage(convId, userMsg);
 
     const assistantMsg: ChatMessage = {
       id: generateId(),
       role: 'assistant',
       content: '',
       timestamp: Date.now(),
-      isResearch: !useTronMode && (deepResearch || undefined),
+      isResearch: !coordinatorRequest && (deepResearch || undefined),
+      isJayMessage: talkWithJ && !routeJayRequestToCoordinator || undefined,
+      hiddenFromChatUI: statusVoiceInterrupt || undefined,
     };
-    addMessage(convId, assistantMsg);
+    if (!statusVoiceInterrupt) addMessage(convId, assistantMsg);
 
     const startTime = Date.now();
+    if (statusVoiceInterrupt) {
+      try {
+        setStreamState({ phase: 'Jay is checking live agent status...' });
+        const statusTurn = await sendVoiceTextTurn(content);
+        const statusMessage: ChatMessage = {
+          id: generateId(), role: 'assistant', content: statusTurn.response,
+          timestamp: Date.now(), isJayMessage: true, hiddenFromChatUI: true,
+        };
+        addMessage(convId, statusMessage);
+        const audioUrl = URL.createObjectURL(voiceAudioBlob(statusTurn));
+        const player = new Audio(audioUrl);
+        player.onended = () => {
+          URL.revokeObjectURL(audioUrl);
+          if (talkWithJ && speechEnabled && speechAvailable) void startHandsFree((turn) => speechSubmitRef.current?.(turn));
+        };
+        await player.play();
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Jay could not retrieve the agent status.');
+        if (talkWithJ && speechEnabled && speechAvailable) void startHandsFree((turn) => speechSubmitRef.current?.(turn));
+      }
+      return;
+    }
     const timer = setInterval(() => {
       setStreamState({ elapsedMs: Date.now() - startTime });
     }, 100);
@@ -252,9 +304,56 @@ export function InputArea() {
     let accumulatedContent = '';
     let usage: TokenUsage | undefined;
     let ttftMs: number | undefined;
+    let talkResult: VoiceChatResult | undefined;
 
     try {
-      if (useTronMode) {
+      if (isAgentStatusRequest && !talkWithJ) {
+        setStreamState({ isStreaming: true, phase: 'Checking agent status...', elapsedMs: 0, activeToolCalls: [], content: '' });
+        const statusPayload = await getAgentStatuses();
+        const agents = statusPayload?.agents ?? statusPayload;
+        const statusText = Object.entries(agents || {}).map(([name, value]) => {
+          const details = typeof value === 'object' && value !== null ? value as Record<string, unknown> : { status: value };
+          const state = details.status ?? details.state ?? details.current_activity ?? 'unknown';
+          return `- ${name}: ${String(state)}`;
+        }).join('\n');
+        const statusContext = statusText ? `Current agent status:\n${statusText}` : 'The agent status endpoint returned no agent entries.';
+        if (statusVoiceInterrupt) {
+          setStreamState({ isStreaming: true, phase: 'Jay is checking live agent status...', elapsedMs: 0, activeToolCalls: [], content: '' });
+          talkResult = await sendVoiceTextTurn(`${content}\n\nLive agent status snapshot from the coordinator:\n${statusContext}`);
+          accumulatedContent = talkResult.response;
+          const statusMessage: ChatMessage = {
+            id: generateId(), role: 'assistant', content: accumulatedContent,
+            timestamp: Date.now(), isJayMessage: true, hiddenFromChatUI: true,
+          };
+          addMessage(convId, statusMessage);
+          setStreamState({ content: accumulatedContent, phase: '' });
+        } else {
+          accumulatedContent = statusContext;
+          updateLastAssistant(convId, accumulatedContent);
+        }
+      } else if (talkWithJ && !routeJayRequestToCoordinator) {
+        setStreamState({ isStreaming: true, phase: 'Jay is thinking...', elapsedMs: 0, activeToolCalls: [], content: '' });
+        talkResult = await sendVoiceTextTurn(content);
+        accumulatedContent = talkResult.response;
+        usage = undefined;
+        setStreamState({ content: accumulatedContent, phase: '' });
+        updateLastAssistant(convId, accumulatedContent);
+      } else if (coordinatorRequest) {
+        let stopNarration: (() => void) | undefined;
+        if (talkWithJ) {
+          const narrationSessionId = crypto.randomUUID();
+          stopNarration = subscribeCoordinatorNarration(
+            narrationSessionId,
+            (spokenText) => {
+              setStreamState((prev) => ({
+                ...prev,
+                isStreaming: true,
+                phase: `Jay: ${spokenText}`,
+              }));
+            }
+          );
+        }
+
         // === TRON COORDINATOR MODE ===
         setStreamState({
           isStreaming: true,
@@ -514,6 +613,7 @@ export function InputArea() {
 
           setStreamState({ content: '', phase: '' });
         } catch (err: any) {
+          stopNarration?.();
           console.error('[InputArea] Coordinator error:', err);
           const errMsg = err?.response?.data?.error || err?.message || String(err);
           accumulatedContent = `Error coordinating with Tron: ${errMsg}`;
@@ -529,7 +629,9 @@ export function InputArea() {
         }
       } else {
         // === REGULAR CHAT MODE (Original behavior) ===
-        const currentMessages = useAppStore.getState().messages;
+        const currentMessages = useAppStore.getState().messages.filter(
+          (message) => !message.isJayMessage && !message.hiddenFromChatUI,
+        );
         const apiMessages = currentMessages.map((m) => ({
           role: m.role,
           content: m.content,
@@ -560,110 +662,43 @@ export function InputArea() {
             : `Request: "${content.slice(0, 80)}${content.length > 80 ? '...' : ''}" - ${selectedModel}`,
         });
 
-        if (deepResearch) {
-          for await (const ev of streamResearch(content, controller.signal)) {
-            if (ev.type === 'search_call') {
-              const trace: ResearchSearchTrace = {
-                id: generateId(),
-                query: ev.arguments?.query ?? '',
-                person: ev.arguments?.person,
-                timeRange: ev.arguments?.time_range,
-                status: 'pending',
-              };
-              researchTraces.push(trace);
-              setStreamState({ phase: `Searching: ${trace.query}` });
-              updateLastAssistant(
-                convId,
-                accumulatedContent,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                [...researchTraces],
-                flushSources(),
-              );
-            } else if (ev.type === 'search_result') {
-              const pending = [...researchTraces].reverse().find((t) => t.status === 'pending');
-              if (pending) {
-                pending.status = 'complete';
-                pending.numHits = ev.num_hits;
-                pending.topTitles = ev.top_titles;
-              }
-              if (ev.sources) {
-                for (const src of ev.sources) {
-                  if (src && typeof src.ref === 'number' && !researchSourcesByRef.has(src.ref)) {
-                    researchSourcesByRef.set(src.ref, src);
-                  }
+        const needsInternetResearch = deepResearch || /\b(search (the )?web|look up|latest|current|today|right now|recent news|what happened|as of today|internet|online|web search)\b/i.test(content);
+        const useResearchMode = needsInternetResearch && !useTronMode;
+        if (useResearchMode) {
+          const searchResults = await searchInternet(content);
+          if (searchResults.length === 0) {
+            accumulatedContent = 'No web results were returned. Check the internet policy and search-provider configuration in Settings.';
+          } else {
+            const searchContext = searchResults.map((result, index) => `[${index + 1}] ${result.title}\n${result.snippet}\nURL: ${result.link}`).join('\n\n');
+            const researchMessages = [...apiMessages, {
+              role: 'user',
+              content: `Answer the user's question using these current web search results. Cite sources inline with numbered references [1], [2], and do not claim facts absent from results.\n\nQuestion: ${content}\n\nSearch results:\n${searchContext}`,
+            }];
+            setStreamState({ phase: 'Reading web results...', content: '' });
+            for await (const sseEvent of streamChat(
+              { model: requestModel, messages: researchMessages, stream: true, temperature, max_tokens: maxTokens },
+              controller.signal,
+            )) {
+              try {
+                const data = JSON.parse(sseEvent.data);
+                const delta = data.choices?.[0]?.delta;
+                if (delta?.content) {
+                  if (!ttftMs) ttftMs = Date.now() - startTime;
+                  accumulatedContent += delta.content;
+                  setStreamState({ content: accumulatedContent, phase: '' });
+                  updateLastAssistant(convId, accumulatedContent);
                 }
-              }
-              updateLastAssistant(
-                convId,
-                accumulatedContent,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                [...researchTraces],
-                flushSources(),
-              );
-            } else if (ev.type === 'synthesis') {
-              if (!ttftMs) ttftMs = Date.now() - startTime;
-              accumulatedContent += ev.text;
-              setStreamState({ content: accumulatedContent, phase: '' });
-              const now = Date.now();
-              if (now - lastFlush >= 80) {
-                updateLastAssistant(
-                  convId,
-                  accumulatedContent,
-                  undefined,
-                  undefined,
-                  undefined,
-                  undefined,
-                  [...researchTraces],
-                  flushSources(),
-                );
-                lastFlush = now;
-              }
-            } else if (ev.type === 'system_metrics') {
-              useAppStore.getState().setLiveEnergy({
-                power_w: ev.power_w,
-                energy_j: ev.energy_j,
-                duration_s: ev.duration_s,
-              });
-            } else if (ev.type === 'error') {
-              const msg = ev.message || 'Research failed (no detail provided)';
-              accumulatedContent = accumulatedContent
-                ? `${accumulatedContent}\n\n**Research stopped:** ${msg}`
-                : `**Research failed:** ${msg}`;
-              setStreamState({ content: accumulatedContent, phase: '' });
-              useAppStore.getState().addLogEntry({
-                timestamp: Date.now(),
-                level: 'error',
-                category: 'chat',
-                message: `Deep Research error: ${msg}`,
-              });
-              toast.error(msg, { duration: 8000 });
-            } else if (ev.type === 'done') {
-              if (ev.usage) {
-                usage = {
-                  prompt_tokens: ev.usage.prompt_tokens ?? 0,
-                  completion_tokens: ev.usage.completion_tokens ?? 0,
-                  total_tokens:
-                    ev.usage.total_tokens ??
-                    (ev.usage.prompt_tokens ?? 0) +
-                      (ev.usage.completion_tokens ?? 0),
-                };
-                useAppStore.getState().incrementSavings(usage);
-              }
-              window.setTimeout(() => {
-                useAppStore.getState().setLiveEnergy(null);
-              }, 1500);
-              break;
+              } catch {}
             }
+            accumulatedContent += `\n\nSources:\n${searchResults.map((result, index) => `[${index + 1}] [${result.title}](${result.link})`).join('\n')}`;
+            setStreamState({ content: accumulatedContent, phase: '' });
           }
+        }
+        if (useResearchMode) {
+          // Search results were summarized using the selected chat model above.
         } else {
           for await (const sseEvent of streamChat(
-            { model: selectedModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens },
+            { model: requestModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens },
             controller.signal,
           )) {
             const eventName = sseEvent.event;
@@ -741,10 +776,10 @@ export function InputArea() {
 
         const totalMs = Date.now() - startTime;
         const _CLOUD_PREFIXES = ['gpt-', 'o1-', 'o3-', 'o4-', 'claude-', 'gemini-', 'openrouter/', 'MiniMax-', 'chatgpt-'];
-        const engineLabel = _CLOUD_PREFIXES.some(p => selectedModel.startsWith(p)) ? 'cloud' : 'ollama';
+        const engineLabel = _CLOUD_PREFIXES.some(p => requestModel.startsWith(p)) ? 'cloud' : 'ollama';
         const telemetry: MessageTelemetry = {
           engine: engineLabel,
-          model_id: selectedModel,
+            model_id: requestModel,
           total_ms: totalMs,
           ttft_ms: ttftMs,
           tokens_per_sec: usage?.completion_tokens
@@ -804,6 +839,34 @@ export function InputArea() {
 
       updateLastAssistant(convId, accumulatedContent);
 
+      if (voiceReplyRef.current && talkResult && accumulatedContent) {
+        const resumeListening = () => {
+          if (talkWithJ && speechEnabled && speechAvailable) void startHandsFree((turn) => speechSubmitRef.current?.(turn));
+        };
+        if (talkResult && 'audio_base64' in talkResult && talkResult.audio_base64) {
+          const audioUrl = URL.createObjectURL(voiceAudioBlob(talkResult as VoiceChatResult));
+          const player = new Audio(audioUrl);
+          const releaseAudio = () => {
+            URL.revokeObjectURL(audioUrl);
+            resumeListening();
+          };
+          player.onended = releaseAudio;
+          void player.play().catch((error) => {
+            toast.error(error instanceof Error ? error.message : 'Voice playback failed.');
+            releaseAudio();
+          });
+        } else if (talkResult && 'response' in talkResult && typeof SpeechSynthesisUtterance !== 'undefined') {
+          const utterance = new SpeechSynthesisUtterance(accumulatedContent);
+          utterance.onend = resumeListening;
+          utterance.onerror = resumeListening;
+          window.speechSynthesis.speak(utterance);
+        }
+      }
+      voiceReplyRef.current = false;
+      if (routeJayRequestToCoordinator && talkWithJ && speechEnabled && speechAvailable) {
+        void startHandsFree((turn) => speechSubmitRef.current?.(turn));
+      }
+
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -818,6 +881,10 @@ export function InputArea() {
     }
   }, [
     input,
+    talkWithJ,
+    speechEnabled,
+    speechAvailable,
+    startHandsFree,
     activeId,
     selectedModel,
     streamState.isStreaming,
@@ -850,6 +917,22 @@ export function InputArea() {
     // instead of racing the stale (Tron-off) closure.
     requestAnimationFrame(() => sendMessageRef.current());
   }, [domainSuggestion]);
+
+  useEffect(() => {
+    if (!talkWithJ || !speechEnabled || !speechAvailable) return;
+    void startHandsFree((transcript) => speechSubmitRef.current?.(transcript));
+    return () => stopHandsFree();
+  }, [talkWithJ, speechEnabled, speechAvailable, startHandsFree, stopHandsFree]);
+
+  useEffect(() => {
+    speechSubmitRef.current = (turn) => {
+      const isStatusQuestion = isCoordinatorStatusQuestion(turn.transcript);
+      if ((streamState.isStreaming && !(talkWithJ && isStatusQuestion)) || !turn.transcript.trim()) return;
+      stopHandsFree();
+      setInput(turn.transcript);
+      requestAnimationFrame(() => sendMessageRef.current(turn));
+    };
+  }, [streamState.isStreaming, talkWithJ, stopHandsFree]);
 
   const dismissDomainSuggestion = useCallback(() => {
     if (!domainSuggestion) return;
@@ -925,10 +1008,16 @@ export function InputArea() {
 
   return (
     <div className="px-4 pb-4 pt-2" style={{ maxWidth: 'var(--chat-max-width)', margin: '0 auto', width: '100%' }}>
-      {/* Tron Avatar - centered above input */}
-      <div className="flex justify-center mb-4">
-        <AvatarOrb state={avatarState} />
-      </div>
+      {talkWithJ && (
+        <div className="flex flex-col items-center mb-4">
+          <AvatarOrb state={avatarState} />
+          {(!speechEnabled || !speechAvailable) && (
+            <span className="mt-2 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+              {!speechEnabled ? 'Voice listening is disabled in Settings.' : 'Voice service is unavailable.'}
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="mb-2 flex flex-col gap-1">
         <div className="flex items-center gap-2">
@@ -950,24 +1039,28 @@ export function InputArea() {
           </button>
           <button
             type="button"
-            onClick={() => useAppStore.getState().updateSettings({ streamingEnabled: !streamingEnabled })}
+            onClick={() => {
+              const next = !talkWithJ;
+              setTalkWithJ(next);
+              if (next) setDeepResearch(false);
+            }}
             disabled={streamState.isStreaming}
-            aria-pressed={streamingEnabled}
+            aria-pressed={talkWithJ}
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs transition-colors cursor-pointer disabled:cursor-default disabled:opacity-50"
             style={{
-              background: streamingEnabled ? 'var(--color-accent-subtle)' : 'transparent',
-              border: `1px solid ${streamingEnabled ? 'var(--color-accent)' : 'var(--color-border)'}`,
-              color: streamingEnabled ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
+              background: talkWithJ ? 'var(--color-accent-subtle)' : 'transparent',
+              border: `1px solid ${talkWithJ ? 'var(--color-accent)' : 'var(--color-border)'}`,
+              color: talkWithJ ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
             }}
-            title={streamingEnabled ? 'Streaming: on' : 'Streaming: off'}
+            title={talkWithJ ? 'Talk with J: on' : 'Talk with J: off'}
           >
-            S
-            Streaming
+            <MessageCircle size={12} />
+            Talk with J
           </button>
           <button
             type="button"
             onClick={() => setDeepResearch(!deepResearch)}
-            disabled={streamState.isStreaming || useTronMode}
+            disabled={streamState.isStreaming || useTronMode || talkWithJ}
             aria-pressed={deepResearch}
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs transition-colors cursor-pointer disabled:cursor-default disabled:opacity-50"
             style={{
@@ -975,7 +1068,7 @@ export function InputArea() {
               border: `1px solid ${deepResearch ? 'var(--color-accent)' : 'var(--color-border)'}`,
               color: deepResearch ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
             }}
-            title={useTronMode ? 'Deep Research disabled in Tron mode' : deepResearch ? 'Deep Research: on' : 'Deep Research: off'}
+            title={useTronMode || talkWithJ ? 'Deep Research unavailable in this mode' : deepResearch ? 'Deep Research: on' : 'Deep Research: off'}
           >
             <Search size={12} />
             Deep Research
@@ -1046,7 +1139,7 @@ export function InputArea() {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           onPaste={handleTextareaPaste}
-          placeholder={useTronMode ? 'Message Tron...' : selectedModel ? 'Message OpenTron...' : 'Pick a model first (?K)...'}
+          placeholder={talkWithJ ? 'Message Jay...' : useTronMode ? 'Message Tron...' : selectedModel ? 'Message OpenTron...' : 'Pick a model first (?K)...'}
           rows={1}
           className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"
           style={{ color: 'var(--color-text)', maxHeight: '200px' }}
@@ -1063,19 +1156,10 @@ export function InputArea() {
           </button>
         ) : (
           <div className="flex items-center gap-1">
-            {!useTronMode && (
-              <MicButton
-                state={speechState}
-                onClick={handleMicClick}
-                disabled={micDisabled}
-                reason={micReason}
-              />
-            )}
-
             <button
-              onClick={sendMessage}
-              disabled={!input.trim() || modelLoading || (!useTronMode && !selectedModel)}
-              title={useTronMode ? 'Send to Tron' : selectedModel ? 'Send message' : 'Pick a model first (?K)'}
+              onClick={() => { void sendMessage(); }}
+              disabled={!input.trim() || modelLoading || (!useTronMode && !talkWithJ && !selectedModel)}
+              title={talkWithJ ? 'Send to Jay' : useTronMode ? 'Send to Tron' : selectedModel ? 'Send message' : 'Pick a model first (?K)'}
               className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
               style={{
                 background: input.trim() ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
@@ -1096,13 +1180,3 @@ export function InputArea() {
     </div>
   );
 }
-
-
-
-
-
-
-
-
-
-
