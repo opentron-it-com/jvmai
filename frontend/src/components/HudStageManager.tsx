@@ -434,9 +434,32 @@ export function HudStageManager() {
         </div>
       </div>
 
-      {!activeWindow && (
-        <div className="hud-core-anchor">
-          <JayCoreOrb />
+       {!activeWindow && (
+        <>
+          <img
+            src="/jvmai.png"
+            alt="JVMAI"
+            draggable={false}
+            style={{
+              position: 'fixed',
+              top: '-6px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              width: '440px',
+              maxWidth: '34vw',
+              height: 'auto',
+              maxHeight: '155px',
+              objectFit: 'contain',
+              pointerEvents: 'none',
+              userSelect: 'none',
+              zIndex: 20,
+              mixBlendMode: 'lighten',
+              filter: 'contrast(1.4) brightness(1.1) drop-shadow(0 0 12px rgba(0, 240, 255, 0.6))',
+            }}
+          />
+          <div className="hud-core-anchor">
+            <JayCoreOrb />
+          </div>
           <form className="hud-jay-voice-prompt" onSubmit={handleSendToJay}>
             <button
               type="button"
@@ -465,7 +488,7 @@ export function HudStageManager() {
               <Send size={12} />
             </button>
           </form>
-        </div>
+        </>
       )}
 
       <DualVoiceSynthesizer />

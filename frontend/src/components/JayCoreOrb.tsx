@@ -1,11 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 import { getJayFrequencyData, subscribeJayPlayback } from './voicePlayback';
+import { useAppStore } from '../lib/store';
 
 export function JayCoreOrb() {
   const ref = useRef<HTMLCanvasElement>(null);
-  const [active, setActive] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const isStreaming = useAppStore((s) => s.streamState.isStreaming);
 
-  useEffect(() => subscribeJayPlayback((playing) => setActive(playing)), []);
+  const isTurbo = speaking || isStreaming;
+  const turboRef = useRef(isTurbo);
+  turboRef.current = isTurbo;
+
+  const speakingRef = useRef(speaking);
+  speakingRef.current = speaking;
+
+  const streamingRef = useRef(isStreaming);
+  streamingRef.current = isStreaming;
+
+  const bladeAngleRef = useRef(0);
+  const bladeSpeedRef = useRef(0.00028);
+  const lastFrameTimeRef = useRef<number | null>(null);
+
+  useEffect(() => subscribeJayPlayback((playing) => setSpeaking(playing)), []);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -14,19 +30,34 @@ export function JayCoreOrb() {
     let frame = 0;
 
     const render = (time: number) => {
+      const dt = lastFrameTimeRef.current === null ? 16 : Math.min(50, time - lastFrameTimeRef.current);
+      lastFrameTimeRef.current = time;
+
+      // Accelerate faster and faster while Jay speaks or code/agents are generating; coast down when idle
+      const idleSpeed = 0.00028;
+      const maxTurboSpeed = 0.026; // ~4.1 revolutions/sec at peak spool-up
+      if (turboRef.current) {
+        const accel = 0.0000055 + bladeSpeedRef.current * 0.0012;
+        bladeSpeedRef.current = Math.min(maxTurboSpeed, bladeSpeedRef.current + dt * accel);
+      } else {
+        bladeSpeedRef.current = Math.max(idleSpeed, bladeSpeedRef.current * Math.pow(0.994, dt));
+      }
+      bladeAngleRef.current = (bladeAngleRef.current - bladeSpeedRef.current * dt + Math.PI * 2) % (Math.PI * 2);
+
       const { width, height } = canvas;
       const cx = width / 2;
-      const cy = height / 2 - 36;
+      const cy = height / 2 - 42;
       ctx.clearRect(0, 0, width, height);
 
       const spectrum = getJayFrequencyData();
       const energy = spectrum.length
         ? spectrum.reduce((sum, v) => sum + v, 0) / spectrum.length
         : 0;
-      const pulse = active
-        ? energy / 9 + Math.sin(time / 110) * 6
+      const turboBoost = (bladeSpeedRef.current - idleSpeed) / (maxTurboSpeed - idleSpeed);
+      const pulse = turboRef.current
+        ? energy / 9 + Math.sin(time / 110) * 6 + turboBoost * 4
         : Math.sin(time / 650) * 2.8;
-      const r = 285 + pulse;
+      const r = 280 + pulse;
 
       // 1. Deep multi-stage radial holographic aura
       const aura = ctx.createRadialGradient(cx, cy, 10, cx, cy, r + 205);
@@ -103,7 +134,7 @@ export function JayCoreOrb() {
       ctx.restore();
       ctx.restore();
 
-      // 3. Base Deep-Blue Turbine Optic
+      // 3. Base Deep-Blue Turbine Optic (Spools up faster & faster with high-RPM motion trails)
       ctx.save();
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -118,32 +149,45 @@ export function JayCoreOrb() {
       ctx.fillStyle = housingGrad;
       ctx.fillRect(-r, -r, r * 2, r * 2);
 
-      ctx.save();
-      ctx.rotate(time / (active ? 1600 : 3800));
-      const bladeCount = 11;
-      for (let i = 0; i < bladeCount; i++) {
-        const a = (i * Math.PI * 2) / bladeCount;
+      const passes = turboBoost > 0.08 ? [0.16, 0.08, 0] : [0];
+      passes.forEach((lag, passIdx) => {
+        const isGhost = lag > 0;
         ctx.save();
-        ctx.rotate(a);
-        const bladeGrad = ctx.createLinearGradient(r * 0.25, 0, r * 0.95, r * 0.35);
-        bladeGrad.addColorStop(0, 'rgba(2, 18, 46, 0.92)');
-        bladeGrad.addColorStop(0.52, 'rgba(6, 43, 102, 0.88)');
-        bladeGrad.addColorStop(0.88, 'rgba(14, 91, 196, 0.92)');
-        bladeGrad.addColorStop(1, 'rgba(32, 130, 235, 0.95)');
-        ctx.fillStyle = bladeGrad;
-        ctx.strokeStyle = 'rgba(48, 155, 255, 0.58)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(r * 0.3, -10);
-        ctx.quadraticCurveTo(r * 0.68, -36, r * 0.94, 14);
-        ctx.lineTo(r * 0.88, 54);
-        ctx.quadraticCurveTo(r * 0.62, 17, r * 0.3, 25);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        ctx.rotate(bladeAngleRef.current + lag * (0.4 + turboBoost * 1.4));
+        if (isGhost) {
+          ctx.globalAlpha = (0.14 + turboBoost * 0.22) * (passIdx === 0 ? 0.5 : 1);
+        }
+        const bladeCount = 11;
+        for (let i = 0; i < bladeCount; i++) {
+          const a = (i * Math.PI * 2) / bladeCount;
+          ctx.save();
+          ctx.rotate(a);
+          const bladeGrad = ctx.createLinearGradient(r * 0.25, 0, r * 0.95, r * 0.35);
+          bladeGrad.addColorStop(0, 'rgba(2, 18, 46, 0.92)');
+          bladeGrad.addColorStop(0.52, 'rgba(6, 43, 102, 0.88)');
+          bladeGrad.addColorStop(
+            0.88,
+            `rgba(${Math.round(14 + turboBoost * 55)}, ${Math.round(91 + turboBoost * 145)}, 255, 0.95)`
+          );
+          bladeGrad.addColorStop(
+            1,
+            `rgba(${Math.round(32 + turboBoost * 165)}, ${Math.round(130 + turboBoost * 120)}, 255, 0.98)`
+          );
+          ctx.fillStyle = bladeGrad;
+          ctx.strokeStyle = `rgba(${Math.round(48 + turboBoost * 185)}, ${Math.round(155 + turboBoost * 95)}, 255, ${0.58 + turboBoost * 0.38})`;
+          ctx.lineWidth = 1.4 + turboBoost * 1.1;
+          ctx.beginPath();
+          ctx.moveTo(r * 0.3, -10);
+          ctx.quadraticCurveTo(r * 0.68, -36, r * 0.94, 14);
+          ctx.lineTo(r * 0.88, 54);
+          ctx.quadraticCurveTo(r * 0.62, 17, r * 0.3, 25);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
         ctx.restore();
-      }
-      ctx.restore();
+      });
 
       [0.36, 0.5, 0.64, 0.78, 0.9].forEach((scale, idx) => {
         ctx.strokeStyle =
@@ -346,12 +390,16 @@ export function JayCoreOrb() {
 
       ctx.save();
       ctx.shadowColor = '#00f0ff';
-      ctx.shadowBlur = active ? 18 : 12;
+      ctx.shadowBlur = speakingRef.current ? 18 : 12;
       ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillStyle = active ? '#ffffff' : 'rgba(225, 253, 255, 0.98)';
+      ctx.fillStyle = speakingRef.current ? '#ffffff' : 'rgba(225, 253, 255, 0.98)';
       ctx.textAlign = 'center';
       ctx.fillText(
-        active ? 'JVMAI // CORE // JAY VOICE STREAM [TRANSMITTING]' : 'JVMAI // CORE // VOICE STREAM',
+        speakingRef.current
+          ? 'JVMAI // CORE // JAY VOICE STREAM [TRANSMITTING]'
+          : streamingRef.current
+            ? 'JVMAI // CORE // SYNTHESIS ENGINE [ACTIVE]'
+            : 'JVMAI // CORE // VOICE STREAM',
         cx,
         waveY - 24
       );
@@ -360,7 +408,7 @@ export function JayCoreOrb() {
         const envelope = Math.pow(Math.sin(norm * Math.PI), 1.3);
         const carrier = Math.abs(Math.sin(norm * waveW * freq + time / speed));
 
-        if (!active || spectrum.length === 0) {
+        if (!speakingRef.current || spectrum.length === 0) {
           return 11 * scale * envelope * carrier;
         }
 
@@ -404,7 +452,7 @@ export function JayCoreOrb() {
         ctx.fill();
 
         ctx.strokeStyle = `rgba(225, 254, 255, ${alpha})`;
-        ctx.lineWidth = active ? 2.0 : 1.7;
+        ctx.lineWidth = speakingRef.current ? 2.0 : 1.7;
         ctx.stroke();
       });
 
@@ -415,10 +463,10 @@ export function JayCoreOrb() {
 
     frame = requestAnimationFrame(render);
     return () => cancelAnimationFrame(frame);
-  }, [active]);
+  }, []);
 
   return (
-    <div className={`jay-core-orb ${active ? 'jay-speaking' : ''}`}>
+    <div className={`jay-core-orb ${isTurbo ? 'jay-speaking' : ''}`}>
       <canvas ref={ref} width={1340} height={820} aria-hidden="true" />
       <div className="orb-voice-label">JVMAI // CORE // VOICE STREAM</div>
     </div>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Play, VolumeX } from 'lucide-react';
 import { fetchTelemetry } from '../lib/api';
+import { useAppStore } from '../lib/store';
 import { getJayFrequencyData, replayJayPlayback, stopJayPlayback, subscribeJayPlayback } from './voicePlayback';
 
 export function DualVoiceSynthesizer() {
@@ -10,9 +11,13 @@ export function DualVoiceSynthesizer() {
   const mediaRef = useRef<MediaStream | null>(null);
   const contextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const bargeInFramesRef = useRef(0);
   const [jayPlaying, setJayPlaying] = useState(false);
   const [hasJayAudio, setHasJayAudio] = useState(false);
   const [telemetry, setTelemetry] = useState<Record<string, unknown>>({});
+
+  const talkWithJ = useAppStore((s) => s.talkWithJ);
+  const speechEnabled = useAppStore((s) => s.settings.speechEnabled);
 
   useEffect(() => subscribeJayPlayback((playing, url) => {
     setJayPlaying(playing);
@@ -40,21 +45,35 @@ export function DualVoiceSynthesizer() {
     return null;
   };
 
-  const toggleMic = useCallback(async () => {
-    if (micActive) {
-      mediaRef.current?.getTracks().forEach((track) => track.stop());
-      mediaRef.current = null;
-      await contextRef.current?.close().catch(() => undefined);
-      contextRef.current = null;
-      analyserRef.current = null;
-      setMicActive(false);
+  const stopMicStream = useCallback(async () => {
+    mediaRef.current?.getTracks().forEach((track) => track.stop());
+    mediaRef.current = null;
+    if (contextRef.current && contextRef.current.state !== 'closed') {
+      await contextRef.current.close().catch(() => undefined);
+    }
+    contextRef.current = null;
+    analyserRef.current = null;
+    bargeInFramesRef.current = 0;
+    setMicActive(false);
+  }, []);
+
+  const startMicStream = useCallback(async () => {
+    if (analyserRef.current && mediaRef.current) {
+      mediaRef.current.getAudioTracks().forEach((track) => { track.enabled = !muted; });
+      setMicActive(true);
       return;
     }
     try {
-      const media = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const media = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
       const context = new AudioContext();
+      if (context.state === 'suspended') {
+        await context.resume();
+      }
       const analyser = context.createAnalyser();
       analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.68;
       context.createMediaStreamSource(media).connect(analyser);
       mediaRef.current = media;
       contextRef.current = context;
@@ -64,7 +83,24 @@ export function DualVoiceSynthesizer() {
     } catch {
       setMicActive(false);
     }
-  }, [micActive, muted]);
+  }, [muted]);
+
+  const toggleMic = useCallback(async () => {
+    if (micActive) {
+      await stopMicStream();
+    } else {
+      await startMicStream();
+    }
+  }, [micActive, startMicStream, stopMicStream]);
+
+  // Automatically sync live input waveform with Talk with J hands-free mode
+  useEffect(() => {
+    if (talkWithJ && speechEnabled) {
+      void startMicStream();
+    } else if (!talkWithJ && micActive) {
+      void stopMicStream();
+    }
+  }, [talkWithJ, speechEnabled, micActive, startMicStream, stopMicStream]);
 
   useEffect(() => {
     let frame = 0;
@@ -75,28 +111,54 @@ export function DualVoiceSynthesizer() {
         const { width, height } = canvas;
         ctx.clearRect(0, 0, width, height);
         const data = new Uint8Array(analyserRef.current?.frequencyBinCount ?? 32);
-        analyserRef.current?.getByteFrequencyData(data);
+        if (analyserRef.current && micActive && !muted) {
+          analyserRef.current.getByteFrequencyData(data);
+        }
 
         const speechEnergy = data.reduce((total, value) => total + value, 0) / Math.max(1, data.length);
         const jayData = getJayFrequencyData();
         const jayEnergy = jayData.length ? jayData.reduce((total, value) => total + value, 0) / jayData.length : 0;
-        if (micActive && !muted && jayPlaying && speechEnergy > Math.max(42, jayEnergy * 1.15)) stopJayPlayback();
+
+        if (micActive && !muted && jayPlaying) {
+          // Require sustained vocal energy (~250ms / 15 frames) well above speaker output so echo doesn't cut Jay off
+          const threshold = Math.max(78, jayEnergy * 1.45);
+          if (speechEnergy > threshold) {
+            bargeInFramesRef.current += 1;
+            if (bargeInFramesRef.current >= 15) {
+              bargeInFramesRef.current = 0;
+              stopJayPlayback();
+            }
+          } else {
+            bargeInFramesRef.current = Math.max(0, bargeInFramesRef.current - 1);
+          }
+        } else {
+          bargeInFramesRef.current = 0;
+        }
 
         const bars = 60;
         const gap = 3;
         const barWidth = (width - gap * (bars - 1)) / bars;
         for (let i = 0; i < bars; i++) {
           const norm = i / bars;
-          const envelope = Math.sin(norm * Math.PI);
-          const raw = micActive && !muted
-            ? (data[Math.floor(norm * data.length)] ?? 0) / 255
-            : (0.16 + 0.14 * Math.sin(i * 0.48 + time / 240)) * envelope;
+          const distFromCenter = Math.abs(norm - 0.5) * 2;
+          const envelope = Math.pow(Math.sin(norm * Math.PI), 0.85);
+
+          let raw: number;
+          if (micActive && !muted) {
+            // Focus on human speech frequency bins (lower 45% of spectrum) mirrored from center
+            const binIndex = Math.min(data.length - 1, Math.floor(distFromCenter * (data.length * 0.45)));
+            const binVal = (data[binIndex] ?? 0) / 255;
+            raw = Math.min(1, binVal * 1.35 * (0.35 + 0.65 * envelope));
+          } else {
+            raw = (0.14 + 0.12 * Math.sin(i * 0.48 + time / 240)) * envelope;
+          }
+
           const barHeight = Math.max(2, raw * (height - 4));
           const x = i * (barWidth + gap);
           const y = (height - barHeight) / 2;
           ctx.fillStyle = `rgba(57, 230, 255, ${0.42 + raw * 0.58})`;
           ctx.shadowColor = '#00d9ff';
-          ctx.shadowBlur = 5;
+          ctx.shadowBlur = micActive && !muted && raw > 0.25 ? 8 : 5;
           ctx.fillRect(x, y, barWidth, barHeight);
         }
         ctx.shadowBlur = 0;
@@ -109,7 +171,7 @@ export function DualVoiceSynthesizer() {
 
   useEffect(() => () => {
     mediaRef.current?.getTracks().forEach((track) => track.stop());
-    void contextRef.current?.close();
+    void contextRef.current?.close().catch(() => undefined);
   }, []);
 
   const pwr = metric('avg_power_w', 'power_w');
@@ -127,14 +189,25 @@ export function DualVoiceSynthesizer() {
 
   const circumference = 2 * Math.PI * 18;
 
+  const statusText = !micActive
+    ? 'microphone standby'
+    : muted
+      ? 'microphone muted'
+      : 'listening for input voice...';
+
   return (
     <footer className="hud-voice-bar">
       <div className="voice-left">
         <div className="voice-label-line">
-          <strong>[TRON // VOICE ACTIVE]</strong>
-          <span>{micActive ? 'listening for system command...' : 'microphone standby'}</span>
+          <strong>{micActive && !muted ? '[TRON // VOICE ACTIVE]' : '[TRON // VOICE STANDBY]'}</strong>
+          <span>{statusText}</span>
         </div>
-        <canvas ref={canvasRef} width={480} height={28} aria-label={micActive ? 'Live microphone frequency spectrum' : 'Microphone spectrum idle'} />
+        <canvas
+          ref={canvasRef}
+          width={480}
+          height={28}
+          aria-label={micActive && !muted ? 'Live microphone frequency spectrum' : 'Microphone spectrum idle'}
+        />
       </div>
       <div className="voice-right">
         <div className="hud-gauges">

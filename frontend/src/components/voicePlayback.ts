@@ -4,6 +4,7 @@ const listeners = new Set<(playing: boolean, url: string) => void>();
 let outputContext: AudioContext | null = null;
 let outputAnalyser: AnalyserNode | null = null;
 let synthSpeaking = false;
+let activeUtterance: SpeechSynthesisUtterance | null = null;
 
 function notify(playing: boolean) {
   listeners.forEach((listener) => listener(playing, activeUrl));
@@ -61,6 +62,7 @@ export function speakWithJayFallback(text: string, onComplete?: () => void) {
   window.speechSynthesis.cancel();
   const cleanText = text.replace(/J\s+V\s+M\s+A\s+I/g, 'JVMAI');
   const utterance = new SpeechSynthesisUtterance(cleanText);
+  activeUtterance = utterance;
 
   const voices = window.speechSynthesis.getVoices();
   const preferred =
@@ -68,20 +70,34 @@ export function speakWithJayFallback(text: string, onComplete?: () => void) {
     voices.find((v) => v.lang.startsWith('en'));
   if (preferred) utterance.voice = preferred;
 
+  let keepAlive: number | undefined;
+
+  const cleanup = () => {
+    if (keepAlive !== undefined) {
+      window.clearInterval(keepAlive);
+      keepAlive = undefined;
+    }
+    if (activeUtterance === utterance) {
+      activeUtterance = null;
+    }
+    synthSpeaking = false;
+    notify(false);
+    onComplete?.();
+  };
+
   utterance.onstart = () => {
     synthSpeaking = true;
     notify(true);
+    keepAlive = window.setInterval(() => {
+      if (window.speechSynthesis.speaking) {
+        window.speechSynthesis.pause();
+        window.speechSynthesis.resume();
+      }
+    }, 10000);
   };
-  utterance.onend = () => {
-    synthSpeaking = false;
-    notify(false);
-    onComplete?.();
-  };
-  utterance.onerror = () => {
-    synthSpeaking = false;
-    notify(false);
-    onComplete?.();
-  };
+  utterance.onend = cleanup;
+  utterance.onerror = cleanup;
+
   window.speechSynthesis.speak(utterance);
 }
 
@@ -111,6 +127,7 @@ export function stopJayPlayback() {
   if (synthSpeaking && typeof window !== 'undefined') {
     window.speechSynthesis.cancel();
     synthSpeaking = false;
+    activeUtterance = null;
   }
   if (activePlayer) {
     activePlayer.pause();
@@ -132,4 +149,51 @@ export function subscribeJayPlayback(listener: (playing: boolean, url: string) =
   return () => {
     listeners.delete(listener);
   };
+}
+
+let micStream: MediaStream | null = null;
+let micContext: AudioContext | null = null;
+let micAnalyser: AnalyserNode | null = null;
+let micActive = false;
+
+export async function startMicMonitor(): Promise<boolean> {
+  if (micActive && micAnalyser) return true;
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+    return false;
+  }
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    micContext = new AudioContext();
+    if (micContext.state === 'suspended') {
+      await micContext.resume();
+    }
+    const source = micContext.createMediaStreamSource(micStream);
+    micAnalyser = micContext.createAnalyser();
+    micAnalyser.fftSize = 128;
+    micAnalyser.smoothingTimeConstant = 0.65;
+    source.connect(micAnalyser);
+    micActive = true;
+    return true;
+  } catch {
+    micActive = false;
+    return false;
+  }
+}
+
+export function stopMicMonitor() {
+  micActive = false;
+  micStream?.getTracks().forEach((track) => track.stop());
+  micStream = null;
+  if (micContext && micContext.state !== 'closed') {
+    void micContext.close().catch(() => undefined);
+  }
+  micContext = null;
+  micAnalyser = null;
+}
+
+export function getMicFrequencyData(): Uint8Array {
+  if (!micAnalyser || !micActive) return new Uint8Array(0);
+  const values = new Uint8Array(micAnalyser.frequencyBinCount);
+  micAnalyser.getByteFrequencyData(values);
+  return values;
 }

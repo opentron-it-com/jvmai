@@ -316,22 +316,53 @@
   display: none;
 }
 
-/* Compact Floating "Ask Jay" Prompt Pill under the Orb Equalizer */
+/* Compact Floating "Ask Jay" Prompt Pill placed BELOW the Voice Stream equalizer */
 .hud-jay-voice-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: 68px;
+  transform: translateX(-50%);
+  z-index: 9;
   pointer-events: auto;
-  margin-top: 4px;
-  width: min(460px, 85%);
-  height: 32px;
+  width: min(460px, 42vw);
+  height: 30px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 11px;
+  padding: 0 12px;
   border-radius: 999px;
-  background: rgba(2, 16, 44, 0.84);
-  border: 1px solid rgba(0, 240, 255, 0.45);
-  box-shadow: 0 0 18px rgba(0, 220, 255, 0.24);
+  background: rgba(2, 16, 44, 0.88);
+  border: 1px solid rgba(0, 240, 255, 0.48);
+  box-shadow: 0 0 20px rgba(0, 220, 255, 0.26);
   backdrop-filter: blur(8px);
 }
+
+@media (max-height: 760px) {
+  .hud-core-anchor {
+    top: 45%;
+  }
+
+.hud-orb-graffiti-tag {
+  position: fixed;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(320px, 24vw);
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  z-index: 12;
+  mix-blend-mode: lighten;
+  filter: contrast(1.38) brightness(1.08) drop-shadow(0 0 12px rgba(0, 240, 255, 0.55));
+}
+
+  .hud-jay-voice-prompt {
+    bottom: 58px;
+    height: 28px;
+    width: min(420px, 46vw);
+  }
+}
+
 
 .hud-jay-mic-toggle {
   background: none;
