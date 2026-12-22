@@ -76,6 +76,7 @@ interface Settings {
   maxTokens: number;
   speechEnabled: boolean;
   streamingEnabled: boolean;
+  startupMode: 'hud' | 'classic';
 }
 
 function loadSettings(): Settings {
@@ -90,6 +91,7 @@ function loadSettings(): Settings {
     maxTokens: 4096,
     speechEnabled: true,
     streamingEnabled: false,
+    startupMode: 'hud',
   };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);

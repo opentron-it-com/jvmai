@@ -190,7 +190,7 @@ const styles: Record<string, React.CSSProperties> = {
 // Component
 // ---------------------------------------------------------------------------
 
-export function LearningCurve({ apiUrl }: { apiUrl: string }) {
+export function LearningCurve({ apiUrl, isActive = true }: { apiUrl: string; isActive?: boolean }) {
   const [stats, setStats] = useState<LearningStats | null>(null);
   const [policy, setPolicy] = useState<LearningPolicy | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -302,9 +302,9 @@ export function LearningCurve({ apiUrl }: { apiUrl: string }) {
 
       {/* Accuracy / latency chart */}
       {chartData.length > 0 && (
-        <div style={styles.chartContainer}>
+        <div className="w-full min-w-0 h-56" style={styles.chartContainer}>
           <div style={styles.cardTitle}>Routing Accuracy Over Time</div>
-          <ResponsiveContainer width="100%" height={280}>
+          {isActive && <ResponsiveContainer width="100%" height={220} minWidth={0} minHeight={180}>
             <LineChart data={chartData} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#45475a" />
               <XAxis
@@ -366,7 +366,7 @@ export function LearningCurve({ apiUrl }: { apiUrl: string }) {
                 activeDot={{ r: 4 }}
               />
             </LineChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer>}
         </div>
       )}
 

@@ -596,7 +596,10 @@ export async function sendVoiceTextTurn(text: string): Promise<VoiceChatResult> 
 
 export function voiceAudioBlob(result: VoiceChatResult): Blob {
   const binary = atob(result.audio_base64);
-  return new Blob([Uint8Array.from(binary, (char) => char.charCodeAt(0))], { type: result.audio_format || 'audio/wav' });
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  const rawFormat = (result.audio_format || 'audio/wav').trim().toLowerCase();
+  const mimeType = rawFormat.startsWith('audio/') ? rawFormat : `audio/${rawFormat}`;
+  return new Blob([bytes], { type: mimeType });
 }
 
 // Agent/Memory types

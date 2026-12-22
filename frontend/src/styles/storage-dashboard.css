@@ -1,24 +1,32 @@
-/* Storage Dashboard Styles */
+/* Storage Dashboard Styles — TRON // JVMAI HUD Theme */
 
 .storage-dashboard {
   width: 100%;
   max-width: 1200px;
   margin: 0 auto;
   padding: 20px;
-  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
-  border-radius: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  background: linear-gradient(180deg, rgba(6, 32, 82, 0.65) 0%, rgba(3, 18, 50, 0.82) 100%);
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  border-radius: 2px;
+  box-shadow:
+    0 0 28px rgba(0, 210, 255, 0.16),
+    inset 0 0 22px rgba(0, 170, 255, 0.12);
+  color: #c8f7ff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .storage-header {
-  margin-bottom: 30px;
+  margin-bottom: 26px;
 }
 
 .storage-header h2 {
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 700;
-  color: #fff;
-  margin-bottom: 15px;
+  color: #d8fcff;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: 0 0 12px rgba(0, 240, 255, 0.65);
+  margin-bottom: 14px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -27,7 +35,7 @@
 .storage-tabs {
   display: flex;
   gap: 10px;
-  border-bottom: 2px solid #333;
+  border-bottom: 1px solid rgba(0, 240, 255, 0.35);
   padding-bottom: 10px;
 }
 
@@ -35,71 +43,80 @@
   padding: 8px 16px;
   background: transparent;
   border: none;
-  color: #888;
-  font-size: 14px;
+  color: #79cbe8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: all 0.3s ease;
-  border-bottom: 3px solid transparent;
-  margin-bottom: -10px;
+  transition: all 0.2s ease;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -11px;
 }
 
 .tab:hover {
-  color: #0f9;
+  color: #00f0ff;
 }
 
 .tab.active {
-  color: #0f9;
-  border-bottom-color: #0f9;
+  color: #00f0ff;
+  border-bottom-color: #00f0ff;
+  text-shadow: 0 0 8px rgba(0, 240, 255, 0.7);
 }
 
 /* Storage Stats Cards */
 .storage-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 15px;
-  margin-bottom: 30px;
+  gap: 14px;
+  margin-bottom: 26px;
 }
 
 .stat-card {
-  background: rgba(15, 136, 153, 0.1);
-  border: 1px solid rgba(15, 136, 153, 0.3);
-  border-radius: 8px;
+  background: rgba(4, 24, 64, 0.72);
+  border: 1px solid rgba(0, 240, 255, 0.38);
+  border-radius: 2px;
   padding: 15px;
   text-align: center;
-  transition: all 0.3s ease;
+  box-shadow: inset 0 0 14px rgba(0, 180, 255, 0.1);
+  transition: all 0.25s ease;
 }
 
 .stat-card:hover {
-  background: rgba(15, 136, 153, 0.15);
-  border-color: rgba(15, 136, 153, 0.5);
-  transform: translateY(-2px);
+  background: rgba(8, 40, 98, 0.85);
+  border-color: #00f0ff;
+  box-shadow:
+    0 0 18px rgba(0, 240, 255, 0.28),
+    inset 0 0 16px rgba(0, 210, 255, 0.18);
+  transform: translateY(-1px);
 }
 
 .stat-label {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  color: #888;
+  color: #84daf5;
   text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 0.1em;
   margin-bottom: 8px;
 }
 
 .stat-value {
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 700;
-  color: #0f9;
+  color: #00f0ff;
+  text-shadow: 0 0 12px rgba(0, 240, 255, 0.65);
   margin-bottom: 5px;
 }
 
 .stat-sublabel {
   font-size: 11px;
-  color: #666;
+  color: #6ab6d6;
 }
 
 /* Agent Section */
 .agent-section {
-  margin-bottom: 30px;
+  margin-bottom: 26px;
 }
 
 .agent-selector {
@@ -107,92 +124,103 @@
   gap: 10px;
   align-items: center;
   margin-bottom: 20px;
-  padding: 15px;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 6px;
+  padding: 14px;
+  background: rgba(3, 20, 56, 0.78);
+  border: 1px solid rgba(0, 240, 255, 0.32);
+  border-radius: 2px;
 }
 
 .agent-selector label {
   font-weight: 600;
-  color: #fff;
+  color: #bff8ff;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   min-width: 60px;
 }
 
 .agent-selector input {
   flex: 1;
   padding: 8px 12px;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 4px;
-  color: #fff;
-  font-size: 14px;
+  background: rgba(2, 14, 38, 0.9);
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  border-radius: 2px;
+  color: #e0fcff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
 }
 
 .agent-selector input::placeholder {
-  color: #666;
+  color: #5496b5;
 }
 
 .agent-selector input:focus {
   outline: none;
-  border-color: #0f9;
-  background: rgba(255, 255, 255, 0.15);
+  border-color: #00f0ff;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.4);
+  background: rgba(4, 22, 58, 0.95);
 }
 
 .agent-selector button {
   padding: 8px 16px;
-  background: #0f9;
-  border: none;
-  border-radius: 4px;
-  color: #000;
-  font-weight: 600;
-  font-size: 14px;
+  background: linear-gradient(90deg, rgba(0, 175, 235, 0.85), rgba(0, 240, 255, 0.92));
+  border: 1px solid #00f0ff;
+  border-radius: 2px;
+  color: #02122e;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: all 0.3s ease;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.4);
+  transition: all 0.2s ease;
 }
 
 .agent-selector button:hover {
-  background: #0dd;
-  transform: scale(1.05);
+  background: #7ef9ff;
+  box-shadow: 0 0 18px rgba(0, 240, 255, 0.7);
 }
 
 /* Tables */
 .traces-table,
 .memories-table {
   overflow-x: auto;
-  border-radius: 6px;
-  border: 1px solid rgba(15, 136, 153, 0.3);
+  border-radius: 2px;
+  border: 1px solid rgba(0, 240, 255, 0.38);
+  background: rgba(2, 16, 44, 0.65);
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
-  background: rgba(255, 255, 255, 0.02);
+  background: transparent;
 }
 
 thead {
-  background: rgba(15, 136, 153, 0.1);
+  background: rgba(6, 40, 96, 0.75);
 }
 
 th {
   padding: 12px;
   text-align: left;
-  font-weight: 600;
-  color: #0f9;
-  font-size: 13px;
+  font-weight: 700;
+  color: #00f0ff;
+  font-size: 11px;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
-  border-bottom: 1px solid rgba(15, 136, 153, 0.3);
+  letter-spacing: 0.08em;
+  border-bottom: 1px solid rgba(0, 240, 255, 0.4);
 }
 
 td {
-  padding: 12px;
-  color: #ccc;
-  font-size: 13px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  padding: 11px 12px;
+  color: #bceeff;
+  font-size: 12px;
+  border-bottom: 1px solid rgba(0, 240, 255, 0.14);
 }
 
 tbody tr:hover {
-  background: rgba(15, 136, 153, 0.1);
+  background: rgba(0, 240, 255, 0.1);
 }
 
 tbody tr:last-child td {
@@ -207,40 +235,41 @@ tbody tr:last-child td {
 }
 
 .table-footer {
-  padding: 12px;
+  padding: 10px 12px;
   text-align: center;
-  color: #666;
-  font-size: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
-  background: rgba(0, 0, 0, 0.1);
+  color: #6ab6d6;
+  font-size: 11px;
+  border-top: 1px solid rgba(0, 240, 255, 0.22);
+  background: rgba(2, 14, 38, 0.75);
 }
 
 /* Messages */
 .storage-loading {
   padding: 40px 20px;
   text-align: center;
-  color: #666;
-  font-size: 14px;
+  color: #79cbe8;
+  font-size: 13px;
+  letter-spacing: 0.05em;
 }
 
 .storage-error {
-  padding: 15px;
-  background: rgba(255, 68, 68, 0.1);
-  border: 1px solid rgba(255, 68, 68, 0.3);
-  border-radius: 6px;
-  color: #ff6b6b;
+  padding: 14px;
+  background: rgba(255, 56, 96, 0.14);
+  border: 1px solid rgba(255, 76, 112, 0.55);
+  border-radius: 2px;
+  color: #ff859d;
   margin-bottom: 15px;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .storage-empty {
   padding: 30px;
   text-align: center;
-  color: #666;
-  font-size: 14px;
-  background: rgba(255, 255, 255, 0.02);
-  border-radius: 6px;
-  border: 1px dashed rgba(255, 255, 255, 0.1);
+  color: #6ab6d6;
+  font-size: 13px;
+  background: rgba(3, 20, 56, 0.55);
+  border-radius: 2px;
+  border: 1px dashed rgba(0, 240, 255, 0.35);
 }
 
 /* Responsive */
@@ -254,7 +283,7 @@ tbody tr:last-child td {
   }
 
   .storage-header h2 {
-    font-size: 18px;
+    font-size: 17px;
   }
 
   .agent-selector {
@@ -266,9 +295,10 @@ tbody tr:last-child td {
     width: 100%;
   }
 
-  th, td {
+  th,
+  td {
     padding: 8px;
-    font-size: 12px;
+    font-size: 11px;
   }
 }
 
@@ -283,14 +313,14 @@ tbody tr:last-child td {
 
   .tab {
     padding: 6px 10px;
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .stat-value {
-    font-size: 24px;
+    font-size: 22px;
   }
 
   .stat-label {
-    font-size: 11px;
+    font-size: 10px;
   }
 }

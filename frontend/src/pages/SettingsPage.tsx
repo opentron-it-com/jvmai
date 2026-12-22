@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Palette,
   Globe,
@@ -334,6 +334,17 @@ export function SettingsPage() {
         <div className="flex flex-col gap-4">
           {/* Appearance */}
           <Section title="Appearance">
+            <SettingRow label="Startup workspace" description="Choose the workspace shown when JVMAI starts">
+              <select
+                value={settings.startupMode}
+                onChange={(e) => { updateSettings({ startupMode: e.target.value as 'hud' | 'classic' }); showSaved(); }}
+                className="text-sm px-3 py-1.5 rounded-lg outline-none cursor-pointer"
+                style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
+              >
+                <option value="hud">HUD Command Center</option>
+                <option value="classic">Classic Workspace</option>
+              </select>
+            </SettingRow>
             <SettingRow label="Theme" description="Choose how JVMAI looks">
               <div className="flex gap-1 p-0.5 rounded-lg" style={{ background: 'var(--color-bg-secondary)' }}>
                 {themeOptions.map((opt) => {

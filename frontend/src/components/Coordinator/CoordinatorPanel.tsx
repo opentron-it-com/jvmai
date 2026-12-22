@@ -5,9 +5,9 @@ import { Send, Loader2, Brain, Zap, AlertCircle, CheckCircle2 } from 'lucide-rea
 import ReactMarkdown from 'react-markdown';
 
 interface AgentStatusInfo {
-  name: string;
-  skills: string[];
-  last_executed_ms: number;
+  name?: string;
+  skills?: string[];
+  last_executed_ms?: number;
 }
 
 interface TaskResult {
@@ -38,7 +38,18 @@ export function CoordinatorPanel() {
     const loadStatuses = async () => {
       try {
         const response = await getAgentStatuses();
-        setAgentStatuses(response.agents || {});
+        const rawAgents = response?.agents && typeof response.agents === 'object' ? response.agents : {};
+        const normalizedAgents = Object.fromEntries(
+          Object.entries(rawAgents).map(([id, value]) => {
+            const agent = value && typeof value === 'object' ? value as Partial<AgentStatusInfo> : {};
+            return [id, {
+              name: typeof agent.name === 'string' ? agent.name : id,
+              skills: Array.isArray(agent.skills) ? agent.skills.filter((skill): skill is string => typeof skill === 'string') : [],
+              last_executed_ms: typeof agent.last_executed_ms === 'number' ? agent.last_executed_ms : 0,
+            } satisfies AgentStatusInfo];
+          }),
+        );
+        setAgentStatuses(normalizedAgents);
       } catch (error: any) {
         const errorMsg = error?.response?.data?.error || error?.message || 'Failed to load agent statuses';
         toast.error(errorMsg);
@@ -456,10 +467,10 @@ export function CoordinatorPanel() {
                   {agentName.charAt(0).toUpperCase() + agentName.slice(1)}
                 </div>
                 <div className="text-xs mb-2" style={{ color: 'var(--color-text-tertiary)' }}>
-                  {status.name}
+                  {status.name || agentName}
                 </div>
                 <div className="space-y-1">
-                  {status.skills.slice(0, 3).map((skill) => (
+                  {(status.skills ?? []).slice(0, 3).map((skill) => (
                     <span
                       key={skill}
                       className="text-xs px-2 py-0.5 rounded inline-block"
@@ -471,7 +482,7 @@ export function CoordinatorPanel() {
                       {skill}
                     </span>
                   ))}
-                  {status.skills.length > 3 && (
+                  {(status.skills ?? []).length > 3 && (
                     <span
                       className="text-xs px-2 py-0.5 rounded inline-block"
                       style={{
@@ -479,7 +490,7 @@ export function CoordinatorPanel() {
                         color: 'var(--color-text-tertiary)',
                       }}
                     >
-                      +{status.skills.length - 3} more
+                      +{(status.skills ?? []).length - 3} more
                     </span>
                   )}
                 </div>

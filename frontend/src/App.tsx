@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { ChatPage } from './pages/ChatPage';
+import { HudStageManager } from './components/HudStageManager';
 import { DashboardPage } from './pages/DashboardPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { GetStartedPage } from './pages/GetStartedPage';
@@ -85,7 +86,7 @@ export default function App() {
       <UpdateChecker />
       <Routes>
         <Route element={<Layout />}>
-          <Route index element={startupPageSeen ? <ChatPage /> : <GetStartedPage onDismiss={handleStartupPageDismissed} />} />
+          <Route index element={startupPageSeen ? <HudStageManager /> : <GetStartedPage onDismiss={handleStartupPageDismissed} />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="get-started" element={<GetStartedPage onDismiss={handleStartupPageDismissed} />} />

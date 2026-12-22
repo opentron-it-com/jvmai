@@ -64,7 +64,7 @@ function StatCard({
   );
 }
 
-export function EnergyDashboard() {
+export function EnergyDashboard({ isActive = true }: { isActive?: boolean } = {}) {
   const savings = useAppStore((s) => s.savings);
   const [energy, setEnergy] = useState<EnergyData | null>(null);
   const [telemetry, setTelemetry] = useState<TelemetryStats | null>(null);
@@ -169,9 +169,9 @@ export function EnergyDashboard() {
       </div>
 
       {/* Chart */}
-      {chartData.length > 1 && (
-        <div className="h-48">
-          <ResponsiveContainer width="100%" height="100%">
+      {isActive && chartData.length > 1 && (
+        <div className="w-full min-w-0 h-56">
+          <ResponsiveContainer width="100%" height={220} minWidth={0} minHeight={180}>
             <LineChart data={chartData}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
               <XAxis dataKey="time" tick={{ fontSize: 10, fill: 'var(--color-text-tertiary)' }} />

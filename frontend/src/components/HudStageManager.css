@@ -1,0 +1,832 @@
+.hud-stage {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 48%, #0e5bc4 0%, #062b66 48%, #02122e 100%);
+  color: #bff7ff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  isolation: isolate;
+}
+
+/* Perspective 3D Ceiling Grid matching .hud-floor */
+.hud-stage::before {
+  content: "";
+  position: absolute;
+  top: -2%;
+  left: -10%;
+  right: -10%;
+  height: 26%;
+  pointer-events: none;
+  transform: perspective(520px) rotateX(-62deg);
+  transform-origin: bottom center;
+  background-image:
+    linear-gradient(rgba(0, 240, 255, 0.24) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 240, 255, 0.24) 1px, transparent 1px);
+  background-size: 48px 28px;
+}
+
+.hud-floor {
+  position: absolute;
+  bottom: -2%;
+  left: -10%;
+  right: -10%;
+  height: 28%;
+  pointer-events: none;
+  transform: perspective(520px) rotateX(62deg);
+  transform-origin: top center;
+  background-image:
+    linear-gradient(rgba(0, 240, 255, 0.28) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 240, 255, 0.28) 1px, transparent 1px);
+  background-size: 48px 28px;
+}
+
+/* Top Bar */
+.hud-stage-topbar {
+  position: absolute;
+  z-index: 5;
+  left: 18px;
+  right: 18px;
+  top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hud-title-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hud-title-stack > strong {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: #cbfaff;
+}
+
+.hud-subtitle-pills {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.hud-subtitle-pills i {
+  font-style: normal;
+  font-size: 7.5px;
+  color: #8ee9f6;
+  border: 1px solid rgba(0, 240, 255, 0.35);
+  background: rgba(1, 20, 52, 0.55);
+  padding: 3px 6px;
+}
+
+.hud-overview-pill {
+  margin-left: auto;
+  cursor: pointer;
+  background: rgba(1, 18, 46, 0.85);
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  color: #b8f6ff;
+  padding: 5px 10px;
+  font: 8.5px ui-monospace, monospace;
+}
+
+.hud-shortcuts {
+  font-size: 7.5px;
+  color: #85bfd3;
+}
+
+/* Crosshairs sitting just outside the larger outer orb arc brackets */
+.hud-crosshair {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: rgba(135, 248, 255, 0.85);
+  font-size: 16px;
+  font-weight: 700;
+  pointer-events: none;
+  z-index: 4;
+}
+.hud-crosshair-one { left: 26.8%; }
+.hud-crosshair-two { right: 26.8%; }
+
+/* 6-Panel 3D Winged Grid */
+.hud-six-panel-grid {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.hud-column {
+  position: absolute;
+  top: 12.5%;
+  bottom: 11.5%;
+  width: 24.5%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  perspective: 1100px;
+}
+
+.hud-column-left { left: 2.2%; }
+.hud-column-right { right: 2.2%; }
+
+.hud-window {
+  position: relative;
+  height: 31.8%;
+  pointer-events: auto;
+  overflow: visible;
+  cursor: pointer;
+  color: #d7f9ff;
+  background: linear-gradient(145deg, rgba(6, 36, 84, 0.78), rgba(2, 18, 46, 0.74));
+  border: 1.2px solid rgba(0, 240, 255, 0.65);
+  box-shadow: 0 0 26px rgba(0, 220, 255, 0.22), inset 0 0 24px rgba(0, 180, 255, 0.14);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms, box-shadow 200ms;
+}
+
+.hud-column-left .hud-window {
+  transform: rotateY(22deg);
+  transform-origin: left center;
+}
+
+.hud-column-right .hud-window {
+  transform: rotateY(-22deg);
+  transform-origin: right center;
+}
+
+.hud-window:hover,
+.hud-window.card-hovered {
+  transform: rotateY(0deg) scale(1.035);
+  z-index: 8;
+  border-color: #00f0ff;
+  box-shadow: 0 0 36px rgba(0, 240, 255, 0.52), inset 0 0 24px rgba(0, 180, 255, 0.22);
+}
+
+/* Pronounced Outer HUD L-Brackets */
+.hud-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: #38f6ff;
+  border-style: solid;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 0 5px rgba(0, 240, 255, 0.8));
+}
+.hud-corner.tl { top: -5px; left: -5px; border-width: 2.5px 0 0 2.5px; }
+.hud-corner.tr { top: -5px; right: -5px; border-width: 2.5px 2.5px 0 0; }
+.hud-corner.bl { bottom: -5px; left: -5px; border-width: 0 0 2.5px 2.5px; }
+.hud-corner.br { bottom: -5px; right: -5px; border-width: 0 2.5px 2.5px 0; }
+
+/* Card Header */
+.hud-window-header {
+  height: 25px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-bottom: 1px solid rgba(0, 240, 255, 0.42);
+  background: rgba(0, 18, 52, 0.72);
+}
+
+.hud-window-title {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #d9fbff;
+  font: 700 9px ui-monospace, monospace;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+
+.hud-window-index {
+  margin-left: auto;
+  color: #75d7eb;
+  font-size: 8px;
+}
+
+.hud-expand {
+  background: rgba(0, 240, 255, 0.12);
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  color: #bff7ff;
+  font-size: 9px;
+  line-height: 1;
+  padding: 2px 5px;
+  cursor: pointer;
+}
+
+/* =========================================================================
+   LIVE MINI-APP PREVIEWS INSIDE ALL 6 HUD PANELS & DOCK THUMBNAILS
+   ========================================================================= */
+.hud-live-mini-app {
+  position: absolute;
+  inset: 25px 0 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #060d1a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hud-live-mini-app::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(0, 210, 255, 0.06), rgba(2, 14, 38, 0.22));
+  box-shadow: inset 0 0 18px rgba(0, 220, 255, 0.14);
+}
+
+.hud-live-mini-scale {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1180px;
+  height: 680px;
+  transform: translate(-50%, -50%) scale(0.335);
+  transform-origin: center center;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Force direct child pages inside the mini-scale to fill the full 1180x680 frame */
+.hud-live-mini-scale > * {
+  width: 100%;
+  height: 100%;
+  margin: 0 auto;
+}
+
+/* Smaller centered scale factor for the Stage Manager sidebar thumbnails */
+.hud-live-mini-app.is-dock-thumb {
+  inset: 20px 0 0;
+}
+
+.hud-live-mini-app.is-dock-thumb .hud-live-mini-scale {
+  transform: translate(-50%, -50%) scale(0.18);
+}
+
+.hud-mini-active-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: #7deaff;
+}
+
+/* Larger Hero Central Core Orb Anchor */
+.hud-core-anchor {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 58vw;
+  max-width: 1360px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.jay-core-orb {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.jay-core-orb canvas {
+  width: 100%;
+  max-height: 82dvh;
+  object-fit: contain;
+  display: block;
+  filter:
+    drop-shadow(0 0 12px rgba(0, 235, 255, 0.65))
+    drop-shadow(0 0 34px rgba(14, 135, 255, 0.45));
+}
+
+/* Hide duplicate HTML label since the canvas draws JVMAI // CORE // VOICE STREAM above the wave */
+.orb-voice-label {
+  display: none;
+}
+
+/* Compact Floating "Ask Jay" Prompt Pill under the Orb Equalizer */
+.hud-jay-voice-prompt {
+  pointer-events: auto;
+  margin-top: 4px;
+  width: min(460px, 85%);
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(2, 16, 44, 0.84);
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  box-shadow: 0 0 18px rgba(0, 220, 255, 0.24);
+  backdrop-filter: blur(8px);
+}
+
+.hud-jay-mic-toggle {
+  background: none;
+  border: none;
+  color: #75d7eb;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  transition: color 160ms, filter 160ms;
+}
+
+.hud-jay-mic-toggle.is-listening {
+  color: #5eead4;
+  filter: drop-shadow(0 0 6px #00f0ff);
+}
+
+.hud-jay-voice-prompt input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #e2fcff;
+  font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.hud-jay-voice-prompt input::placeholder {
+  color: rgba(142, 233, 246, 0.55);
+}
+
+.hud-jay-voice-prompt button[type="submit"] {
+  background: none;
+  border: none;
+  color: #00f0ff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+}
+
+.hud-jay-voice-prompt button[type="submit"]:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+
+/* =========================================================================
+   BOTTOM VOICE & TELEMETRY BAR (DualVoiceSynthesizer.tsx)
+   ========================================================================= */
+.hud-voice-bar {
+  position: fixed;
+  z-index: 10;
+  left: 18px;
+  right: 18px;
+  bottom: 10px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 14px;
+  border-top: 1px solid rgba(0, 240, 255, 0.35);
+  background: linear-gradient(180deg, rgba(2, 16, 42, 0.55), rgba(1, 10, 28, 0.92));
+}
+
+.voice-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-width: 260px;
+  max-width: 420px;
+  flex: 1;
+}
+
+.voice-label-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 8.5px;
+  letter-spacing: 0.05em;
+}
+
+.voice-label-line strong {
+  color: #5eead4;
+}
+
+.voice-label-line span {
+  color: #8cc5d8;
+}
+
+.voice-left canvas {
+  width: 100%;
+  height: 22px;
+  display: block;
+}
+
+.voice-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* 5 Circular Telemetry Gauges */
+.hud-gauges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-gauge {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gauge-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.gauge-track {
+  fill: rgba(2, 16, 42, 0.85);
+  stroke: rgba(0, 240, 255, 0.22);
+  stroke-width: 2.5;
+}
+
+.gauge-fill {
+  fill: none;
+  stroke: #00f0ff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 4px rgba(0, 240, 255, 0.65));
+  transition: stroke-dashoffset 300ms ease;
+}
+
+.gauge-text {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.gauge-text strong {
+  font-size: 6.5px;
+  color: #7deaff;
+  letter-spacing: 0.04em;
+}
+
+.gauge-text small {
+  font-size: 7px;
+  font-weight: 700;
+  color: #e6fbff;
+}
+
+/* Wireframe Network Globe */
+.hud-network-globe {
+  width: 32px;
+  height: 32px;
+  fill: none;
+  stroke: #00f0ff;
+  stroke-width: 1.2;
+  opacity: 0.85;
+  filter: drop-shadow(0 0 6px rgba(0, 240, 255, 0.4));
+}
+
+/* Enclave Link Status + Dual Bars */
+.hud-enclave-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.enclave-title {
+  font-size: 7.5px;
+  letter-spacing: 0.05em;
+  color: #9beeff;
+  white-space: nowrap;
+}
+
+.enclave-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.enclave-bar {
+  width: 100%;
+  height: 3px;
+  background: rgba(0, 240, 255, 0.16);
+  overflow: hidden;
+}
+
+.enclave-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #0284c7, #00f0ff);
+  box-shadow: 0 0 6px #00f0ff;
+}
+
+/* Mic, Interrupt, and Replay Buttons */
+.hud-voice-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hud-voice-controls button {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background: rgba(2, 22, 56, 0.85);
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  color: #bff7ff;
+  transition: border-color 160ms, background 160ms;
+}
+
+.hud-voice-controls button:hover:not(:disabled) {
+  border-color: #00f0ff;
+  background: rgba(0, 180, 255, 0.22);
+}
+
+.hud-voice-controls button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+/* =========================================================================
+   PORTAL STAGE MANAGER (Focused Window)
+   ========================================================================= */
+.hud-stage-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+}
+
+.portal-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: radial-gradient(ellipse at 54% 45%, rgba(0, 109, 198, 0.42), rgba(0, 12, 34, 0.86) 72%);
+  backdrop-filter: blur(7px);
+  cursor: pointer;
+}
+
+.portal-dock {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: clamp(160px, 16vw, 230px);
+}
+
+.portal-thumb {
+  position: relative;
+  height: 78px;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  padding: 6px 8px;
+  background: rgba(3, 30, 70, 0.9);
+  border: 1px solid rgba(0, 220, 255, 0.4);
+  color: #c7f7ff;
+  font: 700 8px ui-monospace, monospace;
+}
+
+.portal-thumb:hover {
+  border-color: #00f0ff;
+  background: rgba(3, 55, 100, 0.96);
+}
+
+.portal-stage {
+  position: absolute;
+  left: clamp(195px, 18vw, 265px);
+  right: 24px;
+  top: 54px;
+  bottom: 58px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #0d1117;
+  border: 1px solid rgba(0, 240, 255, 0.6);
+  box-shadow: 0 0 36px rgba(0, 190, 255, 0.28);
+  color: #e6edf3;
+}
+
+.portal-stage-header {
+  height: 38px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  border-bottom: 1px solid rgba(0, 240, 255, 0.35);
+  font-size: 10px;
+  font-weight: 700;
+  color: #b7f7ff;
+}
+
+.portal-pin-toggle {
+  cursor: pointer;
+  background: rgba(0, 17, 48, 0.92);
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  color: #b8f6ff;
+  font: 8px ui-monospace, monospace;
+  padding: 5px 8px;
+}
+
+.portal-page-stack {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.portal-page-inactive {
+  display: none;
+}
+
+.portal-page-active {
+  height: 100%;
+}
+
+/* =========================================================================
+   CLASSIC WORKSPACE MODE (startupMode === 'classic')
+   ========================================================================= */
+.hud-classic-launch {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: #060b14;
+}
+
+.hud-classic-launch > button {
+  flex: none;
+  align-self: flex-start;
+  margin: 6px 12px;
+  padding: 5px 10px;
+  cursor: pointer;
+  background: rgba(1, 18, 46, 0.9);
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  color: #b8f6ff;
+  font: 600 10px ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.04em;
+  transition: border-color 160ms, background 160ms;
+}
+
+.hud-classic-launch > button:hover {
+  border-color: #00f0ff;
+  background: rgba(0, 180, 255, 0.22);
+}
+
+.hud-classic-launch > :last-child {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* =========================================================================
+   01 // BACKEND & CODE: CHAT HISTORY SIDEBAR (ConversationList) + CHAT PANE
+   ========================================================================= */
+.hud-backend-workspace {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: #060b14;
+}
+
+.hud-chat-history-sidebar {
+  width: 260px;
+  flex: none;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-sidebar, #050e1d);
+  border-right: 1px solid rgba(0, 240, 255, 0.24);
+  padding: 10px 8px;
+  gap: 8px;
+}
+
+.hud-history-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-history-model-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: var(--color-bg-secondary, rgba(12, 34, 68, 0.65));
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  color: var(--color-text, #dffaff);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.hud-history-model-btn span {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-history-model-btn kbd {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 240, 255, 0.12);
+  color: #8ee9f6;
+}
+
+.hud-history-new-btn {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--color-bg-secondary, rgba(12, 34, 68, 0.65));
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  color: #bff7ff;
+  cursor: pointer;
+}
+
+.hud-history-new-btn:hover,
+.hud-history-model-btn:hover {
+  border-color: #00f0ff;
+  background: rgba(0, 180, 255, 0.18);
+}
+
+.hud-history-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--color-bg-secondary, rgba(4, 14, 32, 0.85));
+  border: 1px solid rgba(0, 240, 255, 0.24);
+  color: #75d7eb;
+}
+
+.hud-history-search-wrap input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--color-text, #e2fcff);
+  font-size: 12px;
+}
+
+.hud-history-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.hud-backend-chat-pane {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}

@@ -1,5 +1,5 @@
-﻿import { useEffect, useState } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ApprovalBell } from './ApprovalBell';
 import { Sidebar } from './Sidebar/Sidebar';
 import { SystemPulse } from './SystemPulse';
@@ -8,6 +8,9 @@ import { checkHealth, getBackendBootStatus, isTauri } from '../lib/api';
 
 export function Layout() {
   const sidebarOpen = useAppStore((s) => s.sidebarOpen);
+  const startupMode = useAppStore((s) => s.settings.startupMode);
+  const location = useLocation();
+  const hudHome = location.pathname === '/' && startupMode !== 'classic';
   const [apiReachable, setApiReachable] = useState<boolean | null>(null);
   const [bootState, setBootState] = useState<'starting' | 'ready' | 'failed' | null>(null);
   const manualBackendStartCommand = '"%LOCALAPPDATA%\\OpenTron\\sidecar\\jre\\bin\\java.exe" -Dspring.profiles.active=embedded -jar "%LOCALAPPDATA%\\OpenTron\\sidecar\\backend.jar" --server.port=8000';
@@ -40,6 +43,12 @@ export function Layout() {
 
   const navigate = useNavigate();
 
+  useEffect(() => {
+    if (startupMode !== 'classic' && location.pathname !== '/' && location.pathname !== '/settings') {
+      navigate('/', { replace: true });
+    }
+  }, [startupMode, location.pathname, navigate]);
+
   const showBackendConnectionError = isTauri()
     ? bootState === 'failed' || (bootState === 'ready' && apiReachable === false)
     : apiReachable === false;
@@ -55,13 +64,13 @@ export function Layout() {
   };
 
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden relative" style={{ paddingTop: '3px' }}>
-      <div className="hud-backdrop" aria-hidden="true" />
-      <SystemPulse apiReachable={apiReachable} />
-      <ApprovalBell />
+    <div className="flex flex-col h-full w-full overflow-hidden relative" style={{ paddingTop: hudHome ? 0 : '3px' }}>
+      {!hudHome && <div className="hud-backdrop" aria-hidden="true" />}
+      {!hudHome && <SystemPulse apiReachable={apiReachable} />}
+      {!hudHome && <ApprovalBell />}
 
       {/* Health check banner */}
-      {showBackendConnectionError && (
+      {!hudHome && showBackendConnectionError && (
         <div
           className="px-4 py-2 text-sm shrink-0"
           style={{
@@ -110,9 +119,9 @@ export function Layout() {
         </div>
       )}
 
-      <div className="flex flex-1 min-h-0 relative z-10">
-        <Sidebar />
-        {sidebarOpen && (
+      <div className={`flex flex-1 min-h-0 relative z-10 ${hudHome ? 'hud-app-shell' : ''}`}>
+        {!hudHome && <Sidebar />}
+        {!hudHome && sidebarOpen && (
           <div
             className="fixed inset-0 z-20 bg-black/40 md:hidden"
             onClick={() => useAppStore.getState().setSidebarOpen(false)}

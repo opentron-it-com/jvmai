@@ -11,7 +11,7 @@ import { useSpeech } from '../../hooks/useSpeech';
 import { getChatAvatarState } from './ChatVoiceIntegration';
 import { buildVisibleCoordinatorSnapshot, isCoordinatorStatusQuestion, isProjectImplementationRequest } from '../../lib/voice-status';
 import { subscribeCoordinatorNarration } from '../../lib/narration';
-
+import { registerJayPlayer, speakWithJayFallback } from '../voicePlayback';
 
 import type {
   ChatMessage,
@@ -24,16 +24,12 @@ import type {
 
 async function playVoiceAudio(blob: Blob): Promise<void> {
   const url = URL.createObjectURL(blob);
-  try {
-    const audio = new Audio(url);
-    await new Promise<void>((resolve, reject) => {
-      audio.onended = () => resolve();
-      audio.onerror = () => reject(new Error('Could not play Jay’s voice reply.'));
-      void audio.play().catch(reject);
-    });
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  const audio = new Audio(url);
+  await new Promise<void>((resolve, reject) => {
+    registerJayPlayer(audio, url, resolve);
+    audio.onerror = () => reject(new Error('Could not play Jay’s voice reply.'));
+    void audio.play().catch(reject);
+  });
 }
 
 function useResearchCorpusSync(enabled: boolean): {
@@ -93,19 +89,11 @@ function useResearchCorpusSync(enabled: boolean): {
 export function InputArea() {
   const [input, setInput] = useState('');
   const [useTronMode, setUseTronMode] = useState(false);
-  // When Tron Mode is off and a message looks like it spans multiple
-  // specialist domains, sendMessage() pauses and populates this instead of
-  // sending immediately, so we can offer a one-click "run this through Tron"
-  // suggestion rather than silently answering with a single generalist
-  // model. Detection is a cheap, no-LLM-call preview (see lib/api.ts
-  // detectDomains) - it never blocks or replaces the actual send.
   const [domainSuggestion, setDomainSuggestion] = useState<{
     content: string;
     domains: string[];
     agentCount: number;
   } | null>(null);
-  // Set right before re-invoking sendMessage() from "send as regular chat"
-  // so the same message isn't re-flagged in a loop.
   const skipDomainCheckRef = useRef(false);
   const accumulatedContentRef = useRef('');
   const voiceReplyRef = useRef(false);
@@ -114,15 +102,10 @@ export function InputArea() {
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const agentSectionsRef = useRef<Record<string, string>>({});
-  const agentMessageIdsRef = useRef<Record<string, string>>({})
-  const agentModelsRef = useRef<Record<string, string>>({})
-  // Short human-readable progress lines per agent (routing/model-resolved/
-  // querying/response-received), populated live from 'agent_step' SSE events.
-  const agentStepsRef = useRef<Record<string, string[]>>({})
-  // Running sum of cost_usd across every agent_done this run (specialists +
-  // synthesis), for the "Coordination complete" telemetry footer.
-  const totalCostRef = useRef(0)
-
+  const agentMessageIdsRef = useRef<Record<string, string>>({});
+  const agentModelsRef = useRef<Record<string, string>>({});
+  const agentStepsRef = useRef<Record<string, string[]>>({});
+  const totalCostRef = useRef(0);
 
   const activeId = useAppStore((s) => s.activeId);
   const selectedModel = useAppStore((s) => s.selectedModel);
@@ -178,15 +161,16 @@ export function InputArea() {
     resetStream();
   }, [resetStream]);
 
-  const sendMessage = useCallback(async (voiceTurn?: VoiceTranscriptResult) => {
-    const content = (voiceTurn?.transcript ?? input).trim();
-    if (voiceTurn && !talkWithJ) return;
+  const sendMessage = useCallback(async (voiceTurn?: VoiceTranscriptResult, forceJay = false, overrideText?: string) => {
+    const jayActive = talkWithJ || forceJay;
+    const content = (voiceTurn?.transcript ?? overrideText ?? input).trim();
+    if (voiceTurn && !jayActive) return;
     if (!content) return;
     const isAgentStatusRequest = isCoordinatorStatusQuestion(content);
     const isVoiceTurn = voiceTurn !== undefined;
-    const routeJayRequestToCoordinator = talkWithJ && isProjectImplementationRequest(content);
-    const coordinatorRequest = (!talkWithJ && useTronMode) || routeJayRequestToCoordinator;
-    if (talkWithJ && isAgentStatusRequest) {
+    const routeJayRequestToCoordinator = jayActive && isProjectImplementationRequest(content);
+    const coordinatorRequest = (!jayActive && useTronMode) || routeJayRequestToCoordinator;
+    if (jayActive && isAgentStatusRequest) {
       if (isVoiceTurn) stopHandsFree();
       const state = useAppStore.getState();
       const statusSnapshot = buildVisibleCoordinatorSnapshot(
@@ -198,9 +182,12 @@ export function InputArea() {
       const statusPrompt = `${content}\n\nUse only this snapshot read from the visible Tron Coordinator window. Report the requested agent or summarize all shown agents. Do not infer activity that is not shown.\n${statusSnapshot}`;
       try {
         const reply = await sendVoiceTextTurn(statusPrompt);
-        if (isVoiceTurn) {
+        if (reply.audio_base64) {
           await playVoiceAudio(voiceAudioBlob(reply));
-        } else if (activeId) {
+        } else if (reply.response) {
+          speakWithJayFallback(reply.response);
+        }
+        if (activeId) {
           addMessage(activeId, {
             id: generateId(), role: 'assistant', content: reply.response,
             timestamp: Date.now(), isJayMessage: true, hiddenFromChatUI: true,
@@ -209,21 +196,21 @@ export function InputArea() {
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Jay could not read the current coordinator status.');
       } finally {
-        if (isVoiceTurn && talkWithJ && speechEnabled && speechAvailable) void startHandsFree((turn) => speechSubmitRef.current?.(turn));
+        if (isVoiceTurn && jayActive && speechEnabled && speechAvailable) void startHandsFree((turn) => speechSubmitRef.current?.(turn));
       }
       return;
     }
     if (streamState.isStreaming && !isVoiceTurn) return;
     if (streamState.isStreaming && isVoiceTurn && !isAgentStatusRequest) return;
     const statusVoiceInterrupt = false;
-    const requestModel = talkWithJ && !routeJayRequestToCoordinator ? 'claude-haiku-5-5' : selectedModel;
-    voiceReplyRef.current = talkWithJ && !routeJayRequestToCoordinator;
-    if (!coordinatorRequest && !talkWithJ && !selectedModel) {
+    const requestModel = jayActive && !routeJayRequestToCoordinator ? 'claude-haiku-5-5' : selectedModel;
+    voiceReplyRef.current = jayActive && !routeJayRequestToCoordinator;
+    if (!coordinatorRequest && !jayActive && !selectedModel) {
       toast.error('Pick a model first (?K)');
       return;
     }
 
-    if (!isVoiceTurn && !coordinatorRequest && !talkWithJ && !isAgentStatusRequest && !skipDomainCheckRef.current) {
+    if (!isVoiceTurn && !coordinatorRequest && !jayActive && !isAgentStatusRequest && !skipDomainCheckRef.current) {
       try {
         const preview = await detectDomains(content);
         if (preview.multi_domain) {
@@ -240,7 +227,7 @@ export function InputArea() {
 
     let convId = activeId;
     if (!convId) {
-      convId = createConversation(coordinatorRequest ? 'Tron' : talkWithJ ? 'claude-haiku-5-5' : selectedModel);
+      convId = createConversation(coordinatorRequest ? 'Tron' : jayActive ? 'claude-haiku-5-5' : selectedModel);
     }
 
     const priorMessages = useAppStore.getState().messages.filter(
@@ -255,7 +242,7 @@ export function InputArea() {
       role: 'user',
       content,
       timestamp: Date.now(),
-      isJayMessage: talkWithJ && !routeJayRequestToCoordinator || undefined,
+      isJayMessage: jayActive && !routeJayRequestToCoordinator || undefined,
     };
     if (!statusVoiceInterrupt) addMessage(convId, userMsg);
 
@@ -265,7 +252,7 @@ export function InputArea() {
       content: '',
       timestamp: Date.now(),
       isResearch: !coordinatorRequest && (deepResearch || undefined),
-      isJayMessage: talkWithJ && !routeJayRequestToCoordinator || undefined,
+      isJayMessage: jayActive && !routeJayRequestToCoordinator || undefined,
       hiddenFromChatUI: statusVoiceInterrupt || undefined,
     };
     if (!statusVoiceInterrupt) addMessage(convId, assistantMsg);
@@ -282,14 +269,13 @@ export function InputArea() {
         addMessage(convId, statusMessage);
         const audioUrl = URL.createObjectURL(voiceAudioBlob(statusTurn));
         const player = new Audio(audioUrl);
-        player.onended = () => {
-          URL.revokeObjectURL(audioUrl);
-          if (talkWithJ && speechEnabled && speechAvailable) void startHandsFree((turn) => speechSubmitRef.current?.(turn));
-        };
+        registerJayPlayer(player, audioUrl, () => {
+          if (jayActive && speechEnabled && speechAvailable) void startHandsFree((turn) => speechSubmitRef.current?.(turn));
+        });
         await player.play();
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Jay could not retrieve the agent status.');
-        if (talkWithJ && speechEnabled && speechAvailable) void startHandsFree((turn) => speechSubmitRef.current?.(turn));
+        if (jayActive && speechEnabled && speechAvailable) void startHandsFree((turn) => speechSubmitRef.current?.(turn));
       }
       return;
     }
@@ -307,7 +293,7 @@ export function InputArea() {
     let talkResult: VoiceChatResult | undefined;
 
     try {
-      if (isAgentStatusRequest && !talkWithJ) {
+      if (isAgentStatusRequest && !jayActive) {
         setStreamState({ isStreaming: true, phase: 'Checking agent status...', elapsedMs: 0, activeToolCalls: [], content: '' });
         const statusPayload = await getAgentStatuses();
         const agents = statusPayload?.agents ?? statusPayload;
@@ -331,7 +317,7 @@ export function InputArea() {
           accumulatedContent = statusContext;
           updateLastAssistant(convId, accumulatedContent);
         }
-      } else if (talkWithJ && !routeJayRequestToCoordinator) {
+      } else if (jayActive && !routeJayRequestToCoordinator) {
         setStreamState({ isStreaming: true, phase: 'Jay is thinking...', elapsedMs: 0, activeToolCalls: [], content: '' });
         talkResult = await sendVoiceTextTurn(content);
         accumulatedContent = talkResult.response;
@@ -340,16 +326,12 @@ export function InputArea() {
         updateLastAssistant(convId, accumulatedContent);
       } else if (coordinatorRequest) {
         let stopNarration: (() => void) | undefined;
-        if (talkWithJ) {
+        if (jayActive) {
           const narrationSessionId = crypto.randomUUID();
           stopNarration = subscribeCoordinatorNarration(
             narrationSessionId,
             (spokenText) => {
-              setStreamState((prev) => ({
-                ...prev,
-                isStreaming: true,
-                phase: `Jay: ${spokenText}`,
-              }));
+              setStreamState({ isStreaming: true, phase: `Jay: ${spokenText}` });
             }
           );
         }
@@ -379,9 +361,6 @@ export function InputArea() {
           agentStepsRef.current = {};
           totalCostRef.current = 0;
 
-          // Renders (or updates) an agent's "thinking" placeholder message from
-          // its current model + accumulated step trace. Shared by agent_start,
-          // agent_model_resolved and agent_step so all three stay consistent.
           const renderThinkingPlaceholder = (agent: string, agentName: string, model: string) => {
             const steps = agentStepsRef.current[agent] || [];
             const stepsBlock = steps.length ? '\n\n' + steps.map((s) => `  ${s}`).join('\n') : '';
@@ -406,10 +385,6 @@ export function InputArea() {
               setStreamState({ phase: event.message || 'Coordinating...', agent: undefined, model: undefined });
             } else if (event.type === 'agent_start') {
               const agent = event.agent || 'specialist';
-              // This model is only ever this agent's static per-domain default -
-              // ConditionalRouter hasn't run yet at agent_start time, so the real
-              // model isn't known until 'agent_model_resolved' arrives shortly
-              // after. Keep it as a provisional label only.
               const model = (event as any).selected_model || (event as any).model || agentModelsRef.current[agent] || '';
               agentModelsRef.current[agent] = model || agentModelsRef.current[agent];
 
@@ -421,8 +396,6 @@ export function InputArea() {
 
               setStreamState({ phase: `🤔 ${agentName}${model ? ' - ' + model : ''} thinking...`, agent, model });
             } else if (event.type === 'agent_model_resolved') {
-              // The real, routed model is now known - this supersedes whatever
-              // provisional default agent_start reported.
               const agent = event.agent || 'specialist';
               const model = (event as any).selected_model || (event as any).model || '';
               if (!model) return;
@@ -431,7 +404,7 @@ export function InputArea() {
               renderThinkingPlaceholder(agent, agentName, model);
               setStreamState({ phase: `🤔 ${agentName} - ${model} thinking...`, agent, model });
             } else if (event.type === 'agent_step') {
-               const agent = event.agent || 'specialist';
+              const agent = event.agent || 'specialist';
               const message = (event as any).message || '';
               if (!message) return;
               const steps = agentStepsRef.current[agent] || [];
@@ -545,29 +518,10 @@ export function InputArea() {
 
           setStreamState({ content: '', phase: 'Generating final summary...' });
 
-          // Each specialist (and any cross-domain synthesis step) already
-          // streamed its full answer as its own message above via the
-          // agent_start/agent_chunk/agent_done handlers. parsed.tronResponse
-          // is buildTronChatResponse()'s server-side recap of those SAME
-          // answers concatenated again - posting it verbatim as a second
-          // message duplicated every specialist's full text a second time
-          // in the transcript. Only fall back to posting the full recap when
-          // there were no live per-agent messages to begin with (e.g. an
-          // older/non-streaming coordinator response) - otherwise post a
-          // short completion note instead, since the actual content already
-          // exists in the conversation.
           const hadLiveAgentMessages = Object.keys(agentSectionsRef.current).length > 0;
 
           if (hadLiveAgentMessages) {
             const agentCount = parsed.agentsUsed.length || Object.keys(agentSectionsRef.current).length;
-            // Reassemble every specialist's raw streamed answer (backend,
-            // frontend, qa, devops, ...) into one "**{Agent} Agent:**" per
-            // section blob - not for display (each agent already has its own
-            // bubble above), only so the completion message's Download Code
-            // button can offer a single zip of the whole run's code instead
-            // of forcing the user to download each agent's bubble one at a
-            // time. Same "**X Agent:**" shape MessageBubble/codeArchive.ts
-            // already parse for folder-per-domain fallback naming.
             const codeArchiveContent = Object.entries(agentSectionsRef.current)
               .filter(([, text]) => !!text && text.trim().length > 0)
               .map(([agent, text]) => {
@@ -575,13 +529,6 @@ export function InputArea() {
                 return `**${agentName} Agent:**\n\n${text}`;
               })
               .join('\n\n');
-            // agentSectionsRef.current[domain] holds each specialist's LATEST
-            // streamed content - if the backend's fix loop revised a
-            // specialist to resolve a synthesis-flagged blocker, agent_start
-            // resets that domain's buffer and the revision's own agent_done
-            // overwrites it before this 'done' handler runs, so
-            // codeArchiveContent (built just above) already reflects the
-            // fixed code, not the original blocker-containing version.
             const fixNote = parsed.fixIterations > 0
               ? ` (auto-fixed ${parsed.blockersFixed} cross-domain blocker${parsed.blockersFixed === 1 ? '' : 's'} in ${parsed.fixIterations} round${parsed.fixIterations === 1 ? '' : 's'})`
               : '';
@@ -604,10 +551,8 @@ export function InputArea() {
               telemetry,
             };
             addMessage(convId, summaryMsg);
-            // Set accumulatedContent to prevent "No response" error in finally block
             accumulatedContent = 'Coordinator analysis complete';
           } else {
-            // Even if no explicit summary, mark as complete
             accumulatedContent = 'Coordination complete';
           }
 
@@ -628,7 +573,7 @@ export function InputArea() {
           toast.error(errMsg, { duration: 8000 });
         }
       } else {
-        // === REGULAR CHAT MODE (Original behavior) ===
+        // === REGULAR CHAT MODE ===
         const currentMessages = useAppStore.getState().messages.filter(
           (message) => !message.isJayMessage && !message.hiddenFromChatUI,
         );
@@ -779,7 +724,7 @@ export function InputArea() {
         const engineLabel = _CLOUD_PREFIXES.some(p => requestModel.startsWith(p)) ? 'cloud' : 'ollama';
         const telemetry: MessageTelemetry = {
           engine: engineLabel,
-            model_id: requestModel,
+          model_id: requestModel,
           total_ms: totalMs,
           ttft_ms: ttftMs,
           tokens_per_sec: usage?.completion_tokens
@@ -841,29 +786,27 @@ export function InputArea() {
 
       if (voiceReplyRef.current && talkResult && accumulatedContent) {
         const resumeListening = () => {
-          if (talkWithJ && speechEnabled && speechAvailable) void startHandsFree((turn) => speechSubmitRef.current?.(turn));
+          if (jayActive && speechEnabled && speechAvailable) {
+            void startHandsFree((turn) => speechSubmitRef.current?.(turn));
+          }
         };
         if (talkResult && 'audio_base64' in talkResult && talkResult.audio_base64) {
           const audioUrl = URL.createObjectURL(voiceAudioBlob(talkResult as VoiceChatResult));
           const player = new Audio(audioUrl);
-          const releaseAudio = () => {
-            URL.revokeObjectURL(audioUrl);
-            resumeListening();
-          };
-          player.onended = releaseAudio;
+          registerJayPlayer(player, audioUrl, resumeListening);
           void player.play().catch((error) => {
-            toast.error(error instanceof Error ? error.message : 'Voice playback failed.');
-            releaseAudio();
+            console.error('[Jay Audio] Kokoro playback failed:', error);
+            toast.error(error instanceof Error ? error.message : 'Jay voice playback failed.');
+            resumeListening();
           });
-        } else if (talkResult && 'response' in talkResult && typeof SpeechSynthesisUtterance !== 'undefined') {
-          const utterance = new SpeechSynthesisUtterance(accumulatedContent);
-          utterance.onend = resumeListening;
-          utterance.onerror = resumeListening;
-          window.speechSynthesis.speak(utterance);
+        } else if (talkResult && 'response' in talkResult) {
+          speakWithJayFallback(accumulatedContent, resumeListening);
+        } else {
+          resumeListening();
         }
       }
       voiceReplyRef.current = false;
-      if (routeJayRequestToCoordinator && talkWithJ && speechEnabled && speechAvailable) {
+      if (routeJayRequestToCoordinator && jayActive && speechEnabled && speechAvailable) {
         void startHandsFree((turn) => speechSubmitRef.current?.(turn));
       }
 
@@ -899,10 +842,6 @@ export function InputArea() {
     maxTokens,
   ]);
 
-  // sendMessage is recreated (via useCallback) whenever input/useTronMode
-  // change, so a ref keeps the accept/dismiss handlers below from closing
-  // over a stale version when they re-trigger it right after flipping
-  // useTronMode.
   const sendMessageRef = useRef(sendMessage);
   useEffect(() => {
     sendMessageRef.current = sendMessage;
@@ -912,9 +851,6 @@ export function InputArea() {
     if (!domainSuggestion) return;
     setDomainSuggestion(null);
     setUseTronMode(true);
-    // Let the useTronMode update commit and sendMessage be rebuilt with it
-    // before re-invoking, so this actually runs through the coordinator
-    // instead of racing the stale (Tron-off) closure.
     requestAnimationFrame(() => sendMessageRef.current());
   }, [domainSuggestion]);
 
@@ -928,11 +864,35 @@ export function InputArea() {
     speechSubmitRef.current = (turn) => {
       const isStatusQuestion = isCoordinatorStatusQuestion(turn.transcript);
       if ((streamState.isStreaming && !(talkWithJ && isStatusQuestion)) || !turn.transcript.trim()) return;
+      const command = turn.transcript.toLowerCase();
+      const target = /return to hud|show hud|return to overview/.test(command) ? 'overview'
+        : /backend|code|chat/.test(command) ? 'backend'
+        : /agent|attestation|trace|coordinator/.test(command) ? 'agents'
+        : /saving|cost|model|neural/.test(command) ? 'savings'
+        : /telemetry|log|hardware/.test(command) ? 'telemetry' : null;
+      if (target) {
+        stopHandsFree();
+        window.dispatchEvent(new CustomEvent('jvmai:hud-command', { detail: target === 'overview' ? 'return to HUD' : `show ${target}` }));
+        return;
+      }
       stopHandsFree();
       setInput(turn.transcript);
       requestAnimationFrame(() => sendMessageRef.current(turn));
     };
   }, [streamState.isStreaming, talkWithJ, stopHandsFree]);
+
+  useEffect(() => {
+    const onHudJayPrompt = (event: Event) => {
+      const text = String((event as CustomEvent).detail || '').trim();
+      if (!text) return;
+      setTalkWithJ(true);
+      setDeepResearch(false);
+      setInput('');
+      void sendMessageRef.current(undefined, true, text);
+    };
+    window.addEventListener('jvmai:jay-prompt', onHudJayPrompt);
+    return () => window.removeEventListener('jvmai:jay-prompt', onHudJayPrompt);
+  }, [setTalkWithJ, setDeepResearch]);
 
   const dismissDomainSuggestion = useCallback(() => {
     if (!domainSuggestion) return;
@@ -970,17 +930,17 @@ export function InputArea() {
                   prompt: 'Analyze this screenshot and suggest improvements',
                   context: '',
                 }),
-                signal: AbortSignal.timeout(150000), // 2.5 minute timeout
+                signal: AbortSignal.timeout(150000),
               });
               if (!res.ok) throw new Error(`Analysis failed: ${res.status}`);
               const result = await res.json();
               console.log('[Paste] Full response:', result);
               toast.dismiss('screenshot-analysis');
-              
+
               if (result.status === 'completed') {
                 const analysis = result.analysis || '';
                 const suggestions = result.suggestions || [];
-                const suggestionsText = suggestions.length > 0 
+                const suggestionsText = suggestions.length > 0
                   ? '\n\nSuggestions:\n' + suggestions.map((s: string, i: number) => `${i + 1}. ${s}`).join('\n')
                   : '';
                 const fullAnalysis = `Screenshot Analysis:\n${analysis}${suggestionsText}`;
@@ -1001,8 +961,6 @@ export function InputArea() {
       }
     }
   };
-
-
 
   const avatarState = getChatAvatarState(streamState.isStreaming, speechState);
 

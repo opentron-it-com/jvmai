@@ -207,7 +207,7 @@ function thermalIndicator(avgPower: number): { label: string; color: string } {
 
 const REFRESH_INTERVAL_MS = 5000;
 
-export function EnergyDashboard({ apiUrl }: { apiUrl: string }) {
+export function EnergyDashboard({ apiUrl, isActive = true }: { apiUrl: string; isActive?: boolean }) {
   const [energyData, setEnergyData] = useState<EnergyData | null>(null);
   const [telemetry, setTelemetry] = useState<TelemetryStats | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -364,9 +364,9 @@ export function EnergyDashboard({ apiUrl }: { apiUrl: string }) {
 
       {/* Power chart */}
       {chartData.length > 0 && (
-        <div style={styles.chartContainer}>
+        <div className="w-full min-w-0 h-56" style={styles.chartContainer}>
           <div style={styles.chartTitle}>Power Draw Over Time (W)</div>
-          <ResponsiveContainer width="100%" height={280}>
+          {isActive && <ResponsiveContainer width="100%" height={220} minWidth={0} minHeight={180}>
             <LineChart data={chartData} margin={{ top: 4, right: 20, left: 0, bottom: 4 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={colors.border} />
               <XAxis
@@ -398,7 +398,7 @@ export function EnergyDashboard({ apiUrl }: { apiUrl: string }) {
                 activeDot={{ r: 4, fill: colors.accent }}
               />
             </LineChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer>}
         </div>
       )}
     </div>

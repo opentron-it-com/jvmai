@@ -3,7 +3,7 @@ import { CostComparison } from '../components/Dashboard/CostComparison';
 import { TraceDebugger } from '../components/Dashboard/TraceDebugger';
 import { StorageDashboard } from '../components/StorageDashboard';
 
-export function DashboardPage() {
+export function DashboardPage({ isActive = true }: { isActive?: boolean } = {}) {
   const now = new Date();
   const stamp = now.toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
 
@@ -25,7 +25,7 @@ export function DashboardPage() {
         </header>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-          <EnergyDashboard />
+          <EnergyDashboard isActive={isActive} />
           <CostComparison />
         </div>
 
