@@ -6,9 +6,7 @@
     width="450">
 </p>
 
-<h1 align="center">JVMAI powered by Open Tron<a href="https://github.com/opentron-it-com/jvmai/actions/workflows/github-code-scanning/codeql" target="_blank" rel="noopener noreferrer" title="GitHub CodeQL Multi-Language Security Audit (Java/Kotlin, Rust, Python, TypeScript, Actions)">
-  <img src="https://github.com/opentron-it-com/jvmai/actions/workflows/github-code-scanning/codeql/badge.svg" alt="CodeQL Security Audit">
-</a></h1>
+<h1 align="center">JVMAI powered by Open Tron</h1>
 <p align="center">
   <strong>Personal AI on Personal Devices | High-Density Java AI Agent Engine</strong>
 </p>
@@ -27,6 +25,8 @@ Verified Research & Benchmarks
 
 ---
 [![CodeQL](https://github.com/opentron-it-com/jvmai/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/opentron-it-com/jvmai/actions/workflows/github-code-scanning/codeql)
+---
+[![Scorecards supply-chain security](https://github.com/opentron-it-com/jvmai/actions/workflows/scorecard.yml/badge.svg)](https://github.com/opentron-it-com/jvmai/actions/workflows/scorecard.yml)
 ---
 
 • Erdős Problem #778 (K₇ & K₈ Winning Strategy Certificates): Engineered, solved, and independently verified using JVMAI. 
