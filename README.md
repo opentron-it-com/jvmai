@@ -1,3 +1,4 @@
+
 <p align="center">
   <img
     src="assets/OpenTron_Horizontal_Logo.png"
@@ -9,7 +10,6 @@
 <p align="center">
   <strong>Personal AI on Personal Devices | High-Density Java AI Agent Engine</strong>
 </p>
-
 <h3 align="center">
   How We Built a High-Density AI Agent Engine on a $1,000 Budget While Silicon Valley Burns Millions
 </h3>
@@ -20,9 +20,12 @@
   <a href="https://www.producthunt.com/products/opentron">Product Hunt</a>
 </p>
 
----
 
-Verified Research & Benchmarks
+Verified Research & Benchmarks 
+
+---
+[![CodeQL](https://github.com/opentron-it-com/jvmai/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/opentron-it-com/jvmai/actions/workflows/github-code-scanning/codeql)
+---
 
 • Erdős Problem #778 (K₇ & K₈ Winning Strategy Certificates): Engineered, solved, and independently verified using JVMAI. 
 
