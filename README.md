@@ -22,9 +22,6 @@
 
 
 Verified Research & Benchmarks 
-
----
-[![CodeQL](https://github.com/opentron-it-com/jvmai/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/opentron-it-com/jvmai/actions/workflows/github-code-scanning/codeql)
 ---
 [![Scorecards supply-chain security](https://github.com/opentron-it-com/jvmai/actions/workflows/scorecard.yml/badge.svg)](https://github.com/opentron-it-com/jvmai/actions/workflows/scorecard.yml)
 ---
