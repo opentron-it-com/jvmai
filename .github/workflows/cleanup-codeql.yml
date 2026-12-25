@@ -1,0 +1,18 @@
+name: Cleanup CodeQL Analyses
+on:
+  workflow_dispatch:
+
+permissions:
+  security-events: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete all CodeQL analyses
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "/repos/${{ github.repository }}/code-scanning/analyses" \
+            --jq '.[] | select(.tool.name == "CodeQL") | .id' | \
+            xargs -r -I {} gh api --method DELETE "/repos/${{ github.repository }}/code-scanning/analyses/{}?confirm_delete=true"
