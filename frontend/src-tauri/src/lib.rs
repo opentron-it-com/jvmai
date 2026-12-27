@@ -5,7 +5,6 @@ use tauri::tray::TrayIconBuilder;
 use tauri::Manager;
 use tokio::sync::Mutex;
 
-
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
@@ -581,6 +580,25 @@ async fn boot_backend_once(
         .current_dir(&work_dir)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
+
+    let voice_models = [
+        resource_dir.join("resources").join("voice-models"),
+        resource_dir.join("sidecar").join("voice-models"),
+        resource_dir.join("resources").join("sidecar").join("voice-models"),
+    ]
+    .into_iter()
+    .find(|p| p.exists());
+
+    if let Some(found) = voice_models {
+        let clean_path = java_compatible_path(&found);
+        append_launcher_log(&format!("Using voice models dir: {}", clean_path.display()));
+        cmd.env("JVMAI_VOICE_MODELS_DIR", &clean_path);
+    } else {
+        append_launcher_log(&format!(
+            "Voice models dir not found under resource_dir={}",
+            resource_dir.display()
+        ));
+    }
 
     #[cfg(target_os = "windows")]
     {

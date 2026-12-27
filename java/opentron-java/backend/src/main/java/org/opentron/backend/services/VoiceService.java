@@ -97,7 +97,7 @@ public class VoiceService {
 
 
 
-    private static final Path MODELS_DIR = Path.of("C:\\Users\\ciorica\\Documents\\JVMAI\\jarvis-voice-demo\\models");
+    private static final Path MODELS_DIR = resolveModelsDir();
     private static final int JARVIS_SPEAKER_ID = 0;
     private final CloudModelService cloudModelService;
     private final AtomicReference<ModelBundle> models = new AtomicReference<>();
@@ -149,6 +149,41 @@ public class VoiceService {
             return reactor.core.publisher.Mono.error(new IllegalArgumentException("Jay messages must be under 8000 characters."));
         return respond(text.trim(), apiKeyOverrides);
     }
+
+private static Path resolveModelsDir() {
+    String envDir = System.getenv("JVMAI_VOICE_MODELS_DIR");
+    if (envDir != null && !envDir.isBlank()) {
+        Path p = Path.of(envDir);
+        if (Files.exists(p)) return p;
+    }
+
+    String localAppData = System.getenv("LOCALAPPDATA");
+    if (localAppData != null && !localAppData.isBlank()) {
+        Path appDataModels = Path.of(localAppData, "OpenTron", "voice-models");
+        if (Files.exists(appDataModels)) return appDataModels;
+    }
+
+    // Check next to the running JAR / backend binary (e.g. Tauri bundled resources)
+    try {
+        Path codeSource = Path.of(VoiceService.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        Path baseDir = Files.isDirectory(codeSource) ? codeSource : codeSource.getParent();
+        if (baseDir != null) {
+            for (Path candidate : List.of(
+                    baseDir.resolve("voice-models"),
+                    baseDir.resolve("resources").resolve("voice-models"),
+                    baseDir.getParent() != null ? baseDir.getParent().resolve("resources").resolve("voice-models") : baseDir
+            )) {
+                if (Files.exists(candidate)) return candidate;
+            }
+        }
+    } catch (Exception ignored) {
+    }
+
+    Path workingDirModels = Path.of("voice-models").toAbsolutePath().normalize();
+    if (Files.exists(workingDirModels)) return workingDirModels;
+
+    return Path.of("C:\\Users\\ciorica\\Documents\\JVMAI\\jarvis-voice-demo\\models");
+}
 
     private reactor.core.publisher.Mono<Map<String, Object>> respond(String text,
             Map<String, String> apiKeyOverrides) {
